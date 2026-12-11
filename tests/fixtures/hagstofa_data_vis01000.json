@@ -1,0 +1,80 @@
+{
+ "class": "dataset",
+ "label": "Consumer price index by Month, Index and Item",
+ "updated": "2015-09-23T14:36:00Z",
+ "id": [
+  "Month",
+  "Index",
+  "Item"
+ ],
+ "size": [
+  2,
+  1,
+  2
+ ],
+ "dimension": {
+  "Month": {
+   "extension": {
+    "show": "value"
+   },
+   "label": "Month",
+   "category": {
+    "index": {
+     "2026M10": 0,
+     "2026M11": 1
+    },
+    "label": {
+     "2026M10": "2026M10",
+     "2026M11": "2026M11"
+    }
+   }
+  },
+  "Index": {
+   "extension": {
+    "show": "value"
+   },
+   "label": "Index",
+   "category": {
+    "index": {
+     "CPI": 0
+    },
+    "label": {
+     "CPI": "Consumer price index"
+    }
+   }
+  },
+  "Item": {
+   "extension": {
+    "show": "value"
+   },
+   "label": "Item",
+   "category": {
+    "index": {
+     "index": 0,
+     "change_A": 1
+    },
+    "label": {
+     "index": "Index",
+     "change_A": "Annual change, %"
+    }
+   }
+  }
+ },
+ "value": [
+  700.4,
+  5.9,
+  696.6,
+  5.8
+ ],
+ "role": {
+  "time": [
+   "Month"
+  ]
+ },
+ "version": "2.0",
+ "extension": {
+  "px": {
+   "decimals": 1
+  }
+ }
+}

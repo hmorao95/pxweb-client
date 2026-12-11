@@ -1,0 +1,42 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-11
+
+### Added
+
+- `PxWebClient`, one client for PxWeb services of either API version:
+  PxWebApi 2.0 (`/tables`, `/tables/{id}/metadata`, `/tables/{id}/data`) and
+  version 1 (`/api/v1/{lang}/{db}/...`, data by POST). Usable as a context
+  manager.
+- Presets for Statistics Sweden (`scb`, v2), Statistics Finland (`statfin`,
+  v1), Statistics Iceland (`hagstofa`, v1), ÅSUB, Åland (`asub`, v1),
+  Statistics Greenland (`statgl`, v1) and Statistics Norway (`ssb`, v2), with
+  country-name aliases; any other service through `base_url`.
+  `list_presets()` lists them.
+- `config()`, `databases()` (v1), `browse()`, `search()`, `metadata()`,
+  `variables()` and `values()`.
+- `data()`: a table's data in the tidy shape (`date`, `period`, each
+  variable's code and label, `value`, `unit`, `status`), or wide
+  (`wide=True`), or as polars (`as_polars=True`). Selections take codes,
+  labels, `*`, wildcards and `top(n)` / `bottom(n)`, are checked against the
+  metadata before any data request, and are split into requests that fit the
+  service's cell cap. `jsonstat()` returns the raw datasets and `save()`
+  writes CSV, Excel, Parquet or JSON.
+- `parse_jsonstat2()`, `to_tidy()`, `to_wide()` and `period_date()` for
+  JSON-stat 2.0 and PxWeb time codes.
+- Retries with backoff, a per-preset request throttle, and
+  `BotChallengeError` for answers that are web pages rather than the API.
+- The `pxweb` command line (python-fire): `presets`, `config`, `databases`,
+  `browse`, `search`, `variables`, `values` and `data`.
+- Network-free test suite on trimmed real answers, Sphinx docs, CI, docs and
+  release-triggered publish workflows.
+
+[Unreleased]: https://github.com/hmorao95/pxweb-client/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/hmorao95/pxweb-client/releases/tag/v0.1.0

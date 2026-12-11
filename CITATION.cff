@@ -1,0 +1,25 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "pxweb-client: A typed Python client for PxWeb statistical databases"
+abstract: >-
+  A typed Python client for PxWeb statistical databases, API versions 1 and 2,
+  with presets for the Nordic statistics offices. It browses and searches
+  tables, reads their variables and values, and fetches data as tidy or wide
+  pandas DataFrames from JSON-stat 2.0, splitting big queries to fit each
+  service's cell cap.
+type: software
+authors:
+  - family-names: "Morão"
+    given-names: "Hugo"
+    email: "132693995+hmorao95@users.noreply.github.com"
+version: "0.1.0"
+date-released: "2026-12-11"
+license: MIT
+repository-code: "https://github.com/hmorao95/pxweb-client"
+url: "https://github.com/hmorao95/pxweb-client"
+keywords:
+  - statistics
+  - pxweb
+  - json-stat
+  - nordic countries
+  - official statistics

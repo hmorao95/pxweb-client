@@ -1,0 +1,208 @@
+"""Tests for table metadata, selections and query splitting."""
+
+from __future__ import annotations
+
+import pytest
+
+from pxweb.selection import (
+    cells,
+    chunk,
+    expand,
+    meta_from_v1,
+    meta_from_v2,
+    parse_selection,
+    resolve,
+)
+from tests.conftest import load
+
+
+@pytest.fixture
+def statfin_meta():
+    """Return the StatFin 11xs metadata."""
+    return meta_from_v1("khi/11xs.px", load("statfin_metadata_11xs"))
+
+
+@pytest.fixture
+def scb_meta():
+    """Return the SCB TAB6596 metadata."""
+    return meta_from_v2("TAB6596", load("scb_metadata_TAB6596"))
+
+
+def test_v1_metadata(statfin_meta):
+    """v1 metadata gives codes, labels and the time flag."""
+    time, contents = statfin_meta.variables
+    assert time.code == "timeperiod_m"
+    assert time.time
+    assert not time.elimination
+    assert contents.value_labels[0] == "Point figure, 1972=100"
+    assert statfin_meta.title.startswith("Consumer Price Indices")
+
+
+def test_v1_metadata_without_variables():
+    """A level listing is not a table."""
+    with pytest.raises(ValueError, match="no variables"):
+        meta_from_v1("khi", {"title": "x"})
+
+
+def test_v1_value_texts_of_wrong_length_fall_back_to_codes():
+    """Mismatched valueTexts are replaced by the codes."""
+    meta = meta_from_v1(
+        "t",
+        {
+            "variables": [
+                {
+                    "code": "A",
+                    "values": ["1", "2"],
+                    "valueTexts": ["x"],
+                    "elimination": True,
+                }
+            ]
+        },
+    )
+    assert meta.variables[0].value_labels == ("1", "2")
+    assert meta.variables[0].elimination
+
+
+def test_v2_metadata(scb_meta):
+    """v2 metadata reads the JSON-stat roles, order and elimination flags."""
+    contents, tid = scb_meta.variables
+    assert contents.values == ("00000808", "00000807", "00000804", "00000806")
+    assert tid.time
+    assert tid.values[-1] == "2026M11"
+    assert not contents.elimination
+
+
+def test_v2_metadata_list_index():
+    """A category index given as a list works too."""
+    meta = meta_from_v2(
+        "t",
+        {
+            "id": ["A"],
+            "dimension": {
+                "A": {
+                    "category": {"index": ["x", "y"]},
+                    "extension": {"elimination": True},
+                }
+            },
+        },
+    )
+    assert meta.variables[0].values == ("x", "y")
+    assert meta.variables[0].elimination
+
+
+def test_v2_metadata_not_jsonstat():
+    """A v2 answer without dimensions is refused."""
+    with pytest.raises(ValueError, match="not a JSON-stat"):
+        meta_from_v2("t", {"label": "x"})
+
+
+def test_variable_lookup(scb_meta):
+    """Variables are found by code, label or "time", without case."""
+    assert scb_meta.variable("tid").code == "Tid"
+    assert scb_meta.variable("Month").code == "Tid"
+    assert scb_meta.variable("observations").code == "ContentsCode"
+    assert scb_meta.variable("time").code == "Tid"
+    with pytest.raises(ValueError, match="has no variable 'Region'"):
+        scb_meta.variable("Region")
+
+
+def test_expand(scb_meta):
+    """Codes, labels, wildcards, * and top/bottom resolve in table order."""
+    tid = scb_meta.variable("Tid")
+    assert expand(tid, "2026M11,2026m10", "t") == ["2026M10", "2026M11"]
+    assert expand(tid, ["2026M09"], "t") == ["2026M09"]
+    assert expand(tid, "*", "t") == list(tid.values)
+    assert expand(tid, "2026M1*", "t") == ["2026M10", "2026M11"]
+    assert expand(tid, "top(2)", "t") == ["2026M10", "2026M11"]
+    assert expand(tid, "BOTTOM(1)", "t") == ["2026M06"]
+    assert expand(tid, "top(0)", "t") == []
+    contents = scb_meta.variable("ContentsCode")
+    assert expand(contents, "annual changes", "t") == ["00000804"]
+    with pytest.raises(ValueError, match="has no value '1999M01'"):
+        expand(tid, "1999M01", "t")
+    with pytest.raises(ValueError, match="no value '1999\\*'"):
+        expand(tid, "1999*", "t")
+
+
+def test_resolve(statfin_meta):
+    """Unselected mandatory variables are fully selected."""
+    resolved = resolve(statfin_meta, {"time": "top(2)"})
+    assert resolved["timeperiod_m"] == ["2026M09", "2026M10"]
+    assert len(resolved["contentscode"]) == 11
+    with pytest.raises(ValueError, match="is empty"):
+        resolve(statfin_meta, {"time": "top(0)"})
+
+
+def test_resolve_eliminates_and_never_sends_nothing():
+    """Optional variables are left out; with none chosen, time is selected."""
+    meta = meta_from_v1(
+        "t",
+        {
+            "variables": [
+                {"code": "Region", "values": ["a", "b"], "elimination": True},
+                {
+                    "code": "Year",
+                    "values": ["2023", "2024"],
+                    "time": True,
+                    "elimination": True,
+                },
+            ]
+        },
+    )
+    assert resolve(meta, None) == {"Year": ["2023", "2024"]}
+    assert resolve(meta, {"Region": "a"}) == {"Region": ["a"]}
+    no_time = meta_from_v1(
+        "t", {"variables": [{"code": "R", "values": ["a"], "elimination": True}]}
+    )
+    assert resolve(no_time, {}) == {"R": ["a"]}
+
+
+def test_cells():
+    """The cell count is the product of the counts."""
+    assert cells({"a": ["1", "2"], "b": ["x", "y", "z"]}) == 6
+    assert cells({}) == 1
+
+
+def test_chunk_fits():
+    """A query under the cap is one request."""
+    query = {"a": ["1", "2"], "t": ["x", "y"]}
+    assert chunk(query, 4) == [query]
+
+
+def test_chunk_splits_time_first():
+    """The preferred variable is cut into as few pieces as fit."""
+    query = {"c": ["1", "2"], "t": [str(y) for y in range(10)]}
+    parts = chunk(query, 8, prefer="t")
+    assert [p["t"] for p in parts] == [
+        ["0", "1", "2", "3"],
+        ["4", "5", "6", "7"],
+        ["8", "9"],
+    ]
+    assert all(p["c"] == ["1", "2"] for p in parts)
+    assert all(list(p) == ["c", "t"] for p in parts)
+
+
+def test_chunk_splits_again_when_one_value_is_too_big():
+    """When one value of the split variable is over the cap, split further."""
+    query = {"a": ["1", "2", "3"], "b": ["x", "y", "z"], "t": ["2023", "2024"]}
+    parts = chunk(query, 2, prefer="t")
+    assert all(cells(p) <= 2 for p in parts)
+    covered = {(a, b, t) for p in parts for a in p["a"] for b in p["b"] for t in p["t"]}
+    assert len(covered) == 18
+    assert len(parts) == 12
+
+
+def test_chunk_rejects_bad_cap():
+    """The cap must be positive."""
+    with pytest.raises(ValueError, match="positive"):
+        chunk({"a": ["1"]}, 0)
+
+
+def test_parse_selection():
+    """Command-line selections are split on ; and =."""
+    assert parse_selection("Tid=top(3); ContentsCode=a,b;") == {
+        "Tid": "top(3)",
+        "ContentsCode": "a,b",
+    }
+    with pytest.raises(ValueError, match="variable=values"):
+        parse_selection("Tid")

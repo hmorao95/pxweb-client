@@ -1,0 +1,360 @@
+"""Table metadata, value selections and the splitting of big queries.
+
+Both API versions describe a table as a list of variables, each with codes,
+labels, a time flag and an elimination flag. :class:`TableMeta` holds that,
+whichever version it came from. A selection is resolved against it locally,
+so unknown codes fail before any data request, the cell count is known, and
+a query over the service's cell cap is split into chunks that each fit.
+"""
+
+from __future__ import annotations
+
+import fnmatch
+import math
+import re
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
+#: What a selection maps a variable to: a list of codes, one code, a
+#: comma-separated string, ``"*"`` (all), a wildcard such as ``"2024*"``, or
+#: ``"top(n)"`` / ``"bottom(n)"`` (the last or first ``n`` codes).
+SelectionValue = str | int | list[str] | tuple[str, ...] | list[str | int]
+
+_TOP = re.compile(r"^(top|bottom)\((\d+)\)$", re.IGNORECASE)
+# A query of key=value pairs on the command line: "Tid=top(3);Region=01,03".
+_PAIR_SEP = ";"
+
+
+@dataclass(frozen=True)
+class Variable:
+    """One variable (dimension) of a table.
+
+    Attributes:
+        code: The variable's code, as the API spells it.
+        label: Its label in the client's language.
+        values: The value codes, in the table's order.
+        value_labels: The value labels, in the same order.
+        time: Whether this is the time variable.
+        elimination: Whether the variable may be left out of a query (the
+            service then sums it or drops it).
+    """
+
+    code: str
+    label: str
+    values: tuple[str, ...]
+    value_labels: tuple[str, ...]
+    time: bool = False
+    elimination: bool = False
+
+
+@dataclass(frozen=True)
+class TableMeta:
+    """A table's title and variables.
+
+    Attributes:
+        table: The table reference used to fetch it.
+        title: The table's title.
+        variables: The variables, in the table's order.
+        raw: The decoded metadata answer.
+    """
+
+    table: str
+    title: str
+    variables: tuple[Variable, ...]
+    raw: Mapping[str, Any] = field(repr=False, compare=False)
+
+    def variable(self, name: str) -> Variable:
+        """Return a variable by code or label (case-insensitive).
+
+        ``"time"`` names the time variable.
+
+        Args:
+            name: A variable code, its label, or ``"time"``.
+
+        Returns:
+            The variable.
+
+        Raises:
+            ValueError: If the table has no such variable.
+        """
+        wanted = str(name).strip().casefold()
+        for var in self.variables:
+            if var.code.casefold() == wanted:
+                return var
+        for var in self.variables:
+            if var.label.casefold() == wanted:
+                return var
+        if wanted == "time":
+            for var in self.variables:
+                if var.time:
+                    return var
+        known = ", ".join(v.code for v in self.variables)
+        msg = f"Table {self.table} has no variable {name!r}; it has {known}."
+        raise ValueError(msg)
+
+
+def meta_from_v1(table: str, payload: Mapping[str, Any]) -> TableMeta:
+    """Build :class:`TableMeta` from a v1 table answer (a GET on the table).
+
+    Args:
+        table: The table reference.
+        payload: ``{"title", "variables": [{"code", "text", "values",
+            "valueTexts", "time"?, "elimination"?}]}``.
+
+    Returns:
+        The metadata.
+
+    Raises:
+        ValueError: If the answer has no variables.
+    """
+    variables = payload.get("variables") or []
+    if not variables:
+        msg = f"The metadata of {table} has no variables; is it a table?"
+        raise ValueError(msg)
+    out = []
+    for var in variables:
+        values = tuple(str(v) for v in var.get("values") or [])
+        texts = tuple(str(t) for t in var.get("valueTexts") or values)
+        out.append(
+            Variable(
+                code=str(var["code"]),
+                label=str(var.get("text", var["code"])),
+                values=values,
+                value_labels=texts if len(texts) == len(values) else values,
+                time=bool(var.get("time", False)),
+                elimination=bool(var.get("elimination", False)),
+            )
+        )
+    return TableMeta(table, str(payload.get("title", table)), tuple(out), payload)
+
+
+def meta_from_v2(table: str, payload: Mapping[str, Any]) -> TableMeta:
+    """Build :class:`TableMeta` from a v2 ``/metadata`` answer (JSON-stat 2.0).
+
+    Args:
+        table: The table id.
+        payload: The JSON-stat 2.0 dataset with an empty ``value``.
+
+    Returns:
+        The metadata.
+
+    Raises:
+        ValueError: If the answer is not a JSON-stat dataset.
+    """
+    if "id" not in payload or "dimension" not in payload:
+        msg = f"The metadata of {table} is not a JSON-stat 2.0 dataset."
+        raise ValueError(msg)
+    times = set((payload.get("role") or {}).get("time") or [])
+    out = []
+    for code in payload["id"]:
+        body = payload["dimension"][code]
+        category = body.get("category") or {}
+        index = category.get("index") or {}
+        if isinstance(index, dict):
+            values = tuple(
+                str(c) for c, _ in sorted(index.items(), key=lambda kv: int(kv[1]))
+            )
+        else:
+            values = tuple(str(c) for c in index)
+        labels = category.get("label") or {}
+        out.append(
+            Variable(
+                code=str(code),
+                label=str(body.get("label", code)),
+                values=values,
+                value_labels=tuple(str(labels.get(v, v)) for v in values),
+                time=code in times,
+                elimination=bool(
+                    (body.get("extension") or {}).get("elimination", False)
+                ),
+            )
+        )
+    return TableMeta(table, str(payload.get("label", table)), tuple(out), payload)
+
+
+def _items(value: SelectionValue) -> list[str]:
+    """Turn a selection value into a list of items.
+
+    Args:
+        value: A list, a code, or a comma-separated string.
+
+    Returns:
+        The items, stripped, empty ones dropped.
+    """
+    if isinstance(value, (list, tuple)):
+        raw = [str(v) for v in value]
+    else:
+        text = str(value)
+        # A top()/bottom() expression is one item, whatever it contains.
+        raw = [text] if _TOP.match(text.strip()) else text.split(",")
+    return [item.strip() for item in raw if item.strip()]
+
+
+def expand(var: Variable, value: SelectionValue, table: str) -> list[str]:
+    """Resolve a selection value to the variable's codes, in table order.
+
+    Codes match without regard to case, and a value label works too.
+
+    Args:
+        var: The variable.
+        value: Codes, ``"*"``, a wildcard, or ``top(n)`` / ``bottom(n)``.
+        table: The table, for messages.
+
+    Returns:
+        The selected codes, each once, in the table's order.
+
+    Raises:
+        ValueError: If an item matches no value.
+    """
+    by_code = {c.casefold(): i for i, c in enumerate(var.values)}
+    by_label = {t.casefold(): i for i, t in enumerate(var.value_labels)}
+    picked: set[int] = set()
+    for item in _items(value):
+        if match := _TOP.match(item):
+            n = int(match.group(2))
+            # PxWeb's top(n) means the latest n periods: the last n codes.
+            span = range(len(var.values))
+            chosen = span[-n:] if match.group(1).lower() == "top" else span[:n]
+            picked.update(chosen if n else [])
+            continue
+        if "*" in item or "?" in item:
+            hits = [
+                i
+                for i, c in enumerate(var.values)
+                if fnmatch.fnmatchcase(c.casefold(), item.casefold())
+            ]
+        else:
+            key = item.casefold()
+            hits = [by_code[key]] if key in by_code else []
+            if not hits and key in by_label:
+                hits = [by_label[key]]
+        if not hits:
+            msg = f"Variable {var.code} of table {table} has no value {item!r}."
+            raise ValueError(msg)
+        picked.update(hits)
+    return [var.values[i] for i in sorted(picked)]
+
+
+def resolve(
+    meta: TableMeta, selection: Mapping[str, SelectionValue] | None
+) -> dict[str, list[str]]:
+    """Resolve a whole selection against a table's metadata.
+
+    A variable left out is eliminated when the table allows it and fully
+    selected otherwise. If that leaves nothing selected, the time variable
+    (or the first variable) is fully selected, so the query is never empty.
+
+    Args:
+        meta: The table's metadata.
+        selection: Variable (code, label or ``"time"``) to value.
+
+    Returns:
+        Variable code to selected codes, in the table's variable order.
+
+    Raises:
+        ValueError: If a variable or value is unknown, or a variable selects
+            nothing.
+    """
+    given: dict[str, list[str]] = {}
+    for name, value in (selection or {}).items():
+        var = meta.variable(name)
+        codes = expand(var, value, meta.table)
+        if not codes:
+            msg = f"The selection of {var.code} in table {meta.table} is empty."
+            raise ValueError(msg)
+        given[var.code] = codes
+    out: dict[str, list[str]] = {}
+    for var in meta.variables:
+        if var.code in given:
+            out[var.code] = given[var.code]
+        elif not var.elimination:
+            out[var.code] = list(var.values)
+    if not out and meta.variables:
+        first = next((v for v in meta.variables if v.time), meta.variables[0])
+        out[first.code] = list(first.values)
+    return out
+
+
+def cells(selection: Mapping[str, Sequence[str]]) -> int:
+    """Return the number of data cells a resolved selection asks for.
+
+    Args:
+        selection: Variable code to selected codes.
+
+    Returns:
+        The product of the counts (1 for an empty selection).
+    """
+    return math.prod(len(v) for v in selection.values())
+
+
+def chunk(
+    selection: Mapping[str, Sequence[str]],
+    max_cells: int,
+    prefer: str | None = None,
+) -> list[dict[str, list[str]]]:
+    """Split a resolved selection into queries of at most ``max_cells`` cells.
+
+    The variable with the most values is split first (``prefer``, normally
+    the time variable, when it has more than one value), into as few pieces
+    as fit; if one value of it still makes too many cells, each piece is
+    split again on the next variable.
+
+    Args:
+        selection: Variable code to selected codes.
+        max_cells: The service's cell cap.
+        prefer: A variable to split first.
+
+    Returns:
+        The queries, in order; their union is ``selection``.
+
+    Raises:
+        ValueError: If ``max_cells`` is not positive.
+    """
+    if max_cells < 1:
+        msg = f"max_cells must be positive, got {max_cells}."
+        raise ValueError(msg)
+    base = {k: list(v) for k, v in selection.items()}
+    if cells(base) <= max_cells:
+        return [base]
+    splittable = [k for k, v in base.items() if len(v) > 1]
+    ordered = sorted(splittable, key=lambda k: (k != prefer, -len(base[k])))
+    key = ordered[0]
+    rest = cells(base) // len(base[key])
+    size = max(1, max_cells // rest)
+    out: list[dict[str, list[str]]] = []
+    for start in range(0, len(base[key]), size):
+        part = {**base, key: base[key][start : start + size]}
+        if cells(part) <= max_cells:
+            out.append(part)
+        else:
+            # One value of ``key`` is still too much: split on the others.
+            fixed = {k: v for k, v in part.items() if k != key}
+            out.extend({key: part[key], **sub} for sub in chunk(fixed, max_cells))
+    return [{k: q[k] for k in base} for q in out]
+
+
+def parse_selection(text: str) -> dict[str, str]:
+    """Parse a command-line selection such as ``"Tid=top(3);Region=01,03"``.
+
+    Args:
+        text: ``variable=values`` pairs separated by ``;``.
+
+    Returns:
+        Variable to its value text.
+
+    Raises:
+        ValueError: If a pair has no ``=``.
+    """
+    out: dict[str, str] = {}
+    for pair in str(text).split(_PAIR_SEP):
+        if not pair.strip():
+            continue
+        name, sep, value = pair.partition("=")
+        if not sep or not name.strip():
+            msg = f"A selection pair must read variable=values, got {pair.strip()!r}."
+            raise ValueError(msg)
+        out[name.strip()] = value.strip()
+    return out

@@ -1,0 +1,20 @@
+[
+ {
+  "id": "11xc.px",
+  "type": "t",
+  "text": "11xc -- Consumer Price Index (2015=100), yearly data, 2015-2025",
+  "updated": "2026-07-01T17:45:06"
+ },
+ {
+  "id": "11xl.px",
+  "type": "t",
+  "text": "11xl -- Cost-of-living index (1951:10=100), monthly data, 1951M01-2026M10",
+  "updated": "2026-11-11T14:37:08"
+ },
+ {
+  "id": "11xm.px",
+  "type": "t",
+  "text": "11xm -- Cost-of-living index (1951:10=100), annual data, 1951-2025",
+  "updated": "2026-07-01T17:45:06"
+ }
+]

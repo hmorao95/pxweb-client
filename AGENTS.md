@@ -1,0 +1,204 @@
+# Agent guide
+
+Instructions for AI coding agents working in this repository. Human contributors
+may find it useful too.
+
+## What this is
+
+`pxweb-client` (import name `pxweb`, command `pxweb`) is a typed Python client
+for PxWeb statistical databases, API version 1 (`.../api/v1/{lang}/{db}/...`)
+and PxWebApi 2.0 (`.../api/v2/tables/...`), with presets for the Nordic
+statistics offices: Statistics Sweden (`scb`, v2), Statistics Finland
+(`statfin`, v1), Statistics Iceland (`hagstofa`, v1), ÅSUB (`asub`, v1),
+Statistics Greenland (`statgl`, v1) and Statistics Norway (`ssb`, v2). Any
+other PxWeb service works through `base_url`.
+
+Overlap: the owner's [`ssb-api-client`](https://github.com/hmorao95/ssb-api-client)
+is a deeper client for Statistics Norway's PxWebApi 2 (codelists, saved
+selections, incremental CSVs, CSV/PX/XLSX downloads). This package does not
+duplicate it: its `ssb` preset only lets code use one interface across
+offices. Point Norway-only users to `ssb-api-client`.
+
+Layout:
+
+- `src/pxweb/`: the package.
+  - `client.py`: `PxWebClient` (HTTP, retries, throttle, URLs for both
+    versions, browse/search/metadata/data) and `list_presets`.
+  - `presets.py`: `Preset`, `PRESETS`, `ALIASES`, `get_preset`, with each
+    office's limits and licence and their sources.
+  - `selection.py`: `Variable`, `TableMeta` (from v1 or v2 metadata),
+    selection resolution (`expand`, `resolve`), cell counting and `chunk`.
+  - `jsonstat.py`: JSON-stat 2.0 parsing, `period_date`, `to_tidy`, `to_wide`.
+  - `exceptions.py`: `PxWebError`, `PxWebHTTPError`, `BotChallengeError`.
+  - `__main__.py`: the Fire CLI (`PxWebCLI`; `main`, which returns the
+    command's value; `cli`, the console script, which returns `None` and
+    switches redirected stdout/stderr to UTF-8 on Windows).
+- `tests/`: network-free pytest suite; `tests/fixtures/` holds trimmed real
+  answers (see its `NOTICE.md`); `tests/test_live.py` is marked `live`.
+- `docs/`: Sphinx site. `examples/`: a runnable example (calls the services).
+
+Shared plumbing comes from [`wrapkit`](https://github.com/hmorao95/wrapkit),
+from PyPI (`wrapkit>=0.5,<0.6`): the package logger and CLI logging, the CLI
+runner and `set_parse_fns`, `RetryPolicy`, `RateLimit` and `Throttle`, the
+User-Agent, the tidy frame (`tidy_frame`, `empty_tidy`), polars conversion
+and `write_frame`. wrapkit's `get_with_retries` only GETs and v1 data needs a
+POST, so `PxWebClient._send` runs the same policy and throttle for both
+methods (and, like wrapkit, does not retry a failed certificate check).
+`wrapkit.sdmx` is not used: PxWeb is not SDMX.
+
+## Setup
+
+```bash
+uv sync
+uv run pxweb --help
+```
+
+Python 3.12 is the minimum. On Windows, deep checkout paths break mypy and
+deptry: run `git config core.longpaths true` and point uv at a short
+environment path with `UV_PROJECT_ENVIRONMENT`.
+
+## Quality gate (must pass before every commit)
+
+```bash
+uv run ruff check .
+uv run ruff format --check .
+uv run codespell src tests docs README.md CHANGELOG.md
+uv run deptry src
+uv run interrogate -c pyproject.toml src tests         # docstring coverage >= 95%
+uv run mypy                                             # strict
+uv run ty check
+uv run pytest                                           # coverage >= 95%
+uv run --group docs sphinx-build -W --keep-going -b html docs docs/_build/html
+uv lock --check
+```
+
+`uv run pytest -m live --no-cov` runs the smoke tests against the real
+services. Do not weaken the gate to make it pass; a narrow, commented ignore
+is fine where a rule is wrong for one line. `docs/usage.md` mirrors the
+README from "Usage" to "Errors": keep them in step.
+
+## The API, as found (2026-12-11)
+
+Tags: **live** = seen in an answer on 2026-12-11 (about 20 small requests in
+all); **docs** = stated by the office. Not re-verified: the SSB facts, taken
+from `ssb-api-client`'s AGENTS.md (live there on 2026-11-18).
+
+- **Versions.** SCB: v2 at `statistikdatabasen.scb.se/api/v2` (`/config`
+  reports `apiVersion` 2.3.2, `appVersion` 2.8.0-rc.2) and v1 at
+  `api.scb.se/OV0104/v1/doris/{lang}/ssd` (live); SCB says v1 runs until the
+  turn of 2026/2027 (docs, scb.se PxWebApi v1 page). StatFin, Hagstofa, ÅSUB
+  and Statistics Greenland answer v1 only: `pxdata.stat.fi/api/v2/config`
+  is an IIS 404 page (live). The Faroe statbank
+  (`statbank.hagstova.fo/api/v1/en/?config`) answered an nginx 403 page
+  (live); it has no preset and was not tried again.
+- **Limits.** SCB v2 `/config`: `maxDataCells` 150000,
+  `maxCallsPerTimeWindow` 30, `timeWindow` 10; answers carry
+  `X-Rate-Limit-Limit: 10s` and `X-Rate-Limit-Remaining` (29 seen) (live).
+  SCB's API page: 30 calls per 10 s and 150,000 cells; its open-data terms
+  page: 10 calls per 10 s per IP and 100,000 values per table (docs). StatFin
+  `?config`: `{"maxValues":120000,"maxCells":120000,"maxCalls":40,"timeWindow":60}`
+  (live); api1.html: 30 queries per 10 s, "100,000 cells", 429 for too many
+  queries and 403 for too big a query (docs). Hagstofa `?config`: maxValues
+  5000, maxCells 100000, maxCalls 100, timeWindow 10; a 5,556-cell query was
+  answered 200, so `maxCells`, not `maxValues`, is the cell cap (live). ÅSUB
+  `?config`: maxValues 1000, maxCells 100000, maxCalls 10, timeWindow 10
+  (live). Greenland `?config`: maxValues 1000000, maxCells 2000000, maxCalls
+  10000, timeWindow 10 (live). The presets keep to the stricter figure
+  (`presets.py`). A 429 or 403 was never hit.
+- **v1 config.** A bare `?config` after the language root
+  (`.../api/v1/en/?config`) (live).
+- **v1 browse.** `GET .../{lang}/` lists databases as `[{dbid, text}]`;
+  `GET .../{lang}/{db}/{level}/` lists `[{id, type, text, updated?}]`, `type`
+  `l` (level) or `t` (table, ids ending `.px` at StatFin and Hagstofa) (live).
+- **v1 search.** `GET .../{lang}/{db}?query=consumer` (no trailing slash)
+  returns `[{id, path, title, score, published}]` (81 hits for StatFin)
+  (live). `.../{db}/?query=consumer price&filter=*` returned `[]` (live): the
+  trailing slash, the two words or the filter breaks it; the client sends the
+  former form. Multi-word queries are untested.
+- **v1 metadata.** `GET` on the table: `{title, variables: [{code, text,
+  values, valueTexts, time?, elimination?}]}`; `time` and `elimination`
+  appear only when true (live). Variable codes are table-specific
+  (`timeperiod_m`, `contentscode` at StatFin; `Month`, `Index`, `Item` at
+  Hagstofa).
+- **v1 data.** `POST` the table URL with `{"query": [{"code", "selection":
+  {"filter": "item" | "all" | "top", "values": [...]}}], "response":
+  {"format": "json-stat2"}}` (live). A variable left out is eliminated if
+  allowed, otherwise fully selected (StatFin returned all 11 contents codes)
+  (live). Hagstofa accepted `filter: all` with `["*"]` and `filter: top`
+  with `["2"]` (live). The client always expands selections itself and sends
+  `item`.
+- **v2 catalogue.** `GET /tables?lang=en&query=...&pageSize=&pageNumber=`:
+  `{language, tables: [{id, label, description, updated, firstPeriod,
+  lastPeriod, variableNames, source, subjectCode, timeUnit, paths: [[{id,
+  label, sortCode}]], links}], page: {pageNumber, pageSize, totalElements,
+  totalPages, links}}` (live). The `next` link's query has unencoded spaces,
+  so the client builds pages itself. v2 has no folder endpoint (SSB: 404 on
+  `/navigation`); `browse` reads the whole list and filters on `paths`.
+- **v2 metadata** is JSON-stat 2.0 with `role.time`, `role.metric`,
+  `category.unit` (`base`, `decimals`) and `extension.elimination` per
+  dimension (live). SCB's time variable is `Tid`, contents `ContentsCode`.
+- **v2 data.** `POST /tables/{id}/data?lang=en&outputFormat=json-stat2` with
+  `{"selection": [{"variableCode", "valueCodes"}]}` (live). A GET with
+  `valueCodes[Var]=...` also exists (docs); the client uses POST to keep
+  URLs short. SSB: a code listed twice gets an empty 500, so the client sends
+  each code once.
+- **JSON-stat 2.0.** Both versions: `id`, `size`, `dimension.*.category.index`
+  (object of code to position) and `label`, a dense `value` array, `status`
+  only when a cell has a symbol (SSB: `.`, `..`) (live/docs). StatFin adds
+  `note`, `extension.px` and HTML in `note` and `contact`; Hagstofa's answer
+  has no `source` and `role` only for time (live). Time codes seen:
+  `YYYY`, `YYYYMmm` (live); SSB also `YYYYKq`, `YYYYUww`, `YYYYHh`,
+  `YYYYTt` and year spans (docs, via ssb-api-client).
+- **Errors.** StatFin answers a bad v1 query (unknown variable) with `400`,
+  `Content-Type: text/html` and the body `Bad Request` (live). v2 errors are
+  Problem JSON `{type, title, status, detail?}`: SCB answers an unknown table
+  with 404 "Non-existent table" (live); an unknown route is an empty 404
+  (SSB, live there).
+- **Licences.** SCB: CC0 for the Statistical Database and API (terms page;
+  `/config` `license` points to the CC0 page) (docs, live). StatFin: CC BY 4.0
+  (docs). Hagstofa: CC BY 4.0 (docs). SSB: CC BY 4.0 (docs). ÅSUB and
+  Statistics Greenland: no licence found.
+
+Keep live exploration small: a few requests, one at a time.
+
+## Conventions
+
+- **Docstrings**: Google style; `interrogate` and the ruff `D`/`DOC` rules
+  enforce them.
+- **Typing**: `mypy --strict` and `ty check` must pass.
+- **Exceptions**: assign the message to `msg`, then `raise`. A service's
+  refusal is `PxWebHTTPError`; a web page instead of JSON is
+  `BotChallengeError` (never try to get past one); a selection the metadata
+  rules out is a `ValueError` before any data request.
+- **HTTP**: every request goes through `PxWebClient._send` (throttle, retries)
+  and `_json` (challenge check, error mapping, decoding).
+- **Selections** are expanded locally (`selection.expand`), so the cell count
+  is exact and `chunk` can split along the time variable first.
+- **No cache**: the client stores no answers. Files are written only when the
+  caller asks (`save`, `--out`). Do not add a disk cache.
+
+## Tests
+
+- Never hit the network: register routes with `responses` (`add_json` in
+  `tests/conftest.py`); unregistered URLs fail the test.
+- To add a fixture, record a small real answer from a service whose licence
+  allows it, trim it, and record the request and the changes in
+  `tests/fixtures/NOTICE.md`. ÅSUB and Greenland answers stay synthetic.
+- The autouse `sleeps` fixture patches the sleeps and resets the throttle.
+
+## Citation and data terms
+
+Keep `CITATION.cff`, the README citation and the README "Data and terms"
+section true for every preset. The MIT License covers the code only.
+
+## Git and releases
+
+- Work on a branch, open a PR, squash-merge once the gate passes. Commit as
+  the repository owner; do not skip hooks.
+- Releasing: move `[Unreleased]` under a new version; bump the version in
+  `pyproject.toml`, `CITATION.cff`, `src/pxweb/__init__.py`,
+  `pxweb.client.VERSION`, the README citation and `uv.lock`; tag and
+  `gh release create`. Publishing a release runs
+  `.github/workflows/publish.yml` (no manual trigger), which checks that the
+  tag, pyproject, CITATION and `__version__` agree, then `uv build` and
+  `uv publish` through PyPI Trusted Publishing (the `pypi` environment).

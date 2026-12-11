@@ -1,0 +1,196 @@
+{
+ "version": "2.0",
+ "class": "dataset",
+ "label": "Consumer Price Indices, overall index by Month and Information",
+ "source": "Statistics Finland, consumer price index",
+ "updated": "2026-11-13T06:00:00Z",
+ "note": [
+  "<A HREF='https://stat.fi/en/statistics/documentation/khi' TARGET=_blank>Documentation of statistics</A>",
+  ". missing",
+  "11xs -- Consumer Price Indices, overall index, monthly data, 1972M01-2026M10, Consumer price index, Statistics Finland"
+ ],
+ "role": {
+  "time": [
+   "timeperiod_m"
+  ],
+  "metric": [
+   "contentscode"
+  ]
+ },
+ "id": [
+  "timeperiod_m",
+  "contentscode"
+ ],
+ "size": [
+  3,
+  11
+ ],
+ "dimension": {
+  "timeperiod_m": {
+   "label": "Month",
+   "category": {
+    "index": {
+     "2026M08": 0,
+     "2026M09": 1,
+     "2026M10": 2
+    },
+    "label": {
+     "2026M08": "2026M08",
+     "2026M09": "2026M09",
+     "2026M10": "2026M10"
+    }
+   },
+   "extension": {
+    "elimination": false,
+    "show": "value"
+   }
+  },
+  "contentscode": {
+   "label": "Information",
+   "category": {
+    "index": {
+     "ip_0_1972": 0,
+     "ip_0_1977": 1,
+     "ip_0_1981": 2,
+     "ip_0_1985": 3,
+     "ip_0_1990": 4,
+     "ip_0_1995": 5,
+     "ip_0_2000": 6,
+     "ip_0_2005": 7,
+     "ip_0_2010": 8,
+     "ip_0_2015": 9,
+     "ip_0_2025": 10
+    },
+    "label": {
+     "ip_0_1972": "Point figure, 1972=100",
+     "ip_0_1977": "Point figure, 1977=100",
+     "ip_0_1981": "Point figure, 1981=100",
+     "ip_0_1985": "Point figure, 1985=100",
+     "ip_0_1990": "Point figure, 1990=100",
+     "ip_0_1995": "Point figure, 1995=100",
+     "ip_0_2000": "Point figure, 2000=100",
+     "ip_0_2005": "Point figure, 2005=100",
+     "ip_0_2010": "Point figure, 2010=100",
+     "ip_0_2015": "Point figure, 2015=100",
+     "ip_0_2025": "Point figure, 2025=100"
+    },
+    "note": {
+     "ip_0_1972": [
+      "Point figure is a change quantity used in price indices, which expresses the price, average price or index of the reference period relative to the price, average price or index of the base period. The point figure of the base period is usually denoted by the number hundred. For example, if the point figure of the commodity is 105.3 in a certain period, it means that the price of the commodity has risen by 5.3 per cent from the base period."
+     ]
+    },
+    "unit": {
+     "ip_0_1972": {
+      "base": "index point",
+      "decimals": 2
+     },
+     "ip_0_1977": {
+      "base": "1977=100",
+      "decimals": 2
+     },
+     "ip_0_1981": {
+      "base": "index point",
+      "decimals": 2
+     },
+     "ip_0_1985": {
+      "base": "1985=100",
+      "decimals": 2
+     },
+     "ip_0_1990": {
+      "base": "1990=100",
+      "decimals": 2
+     },
+     "ip_0_1995": {
+      "base": "1995=100",
+      "decimals": 2
+     },
+     "ip_0_2000": {
+      "base": "2000=100",
+      "decimals": 2
+     },
+     "ip_0_2005": {
+      "base": "2005=100",
+      "decimals": 2
+     },
+     "ip_0_2010": {
+      "base": "2010=100",
+      "decimals": 2
+     },
+     "ip_0_2015": {
+      "base": "2015=100",
+      "decimals": 2
+     },
+     "ip_0_2025": {
+      "base": "2025=100",
+      "decimals": 2
+     }
+    }
+   },
+   "extension": {
+    "elimination": false,
+    "show": "value"
+   }
+  }
+ },
+ "extension": {
+  "px": {
+   "tableid": "11xs",
+   "decimals": 2,
+   "official-statistics": true,
+   "aggregallowed": true,
+   "language": "fi",
+   "contents": "Consumer Price Indices, overall index",
+   "description": "11xs -- Consumer Price Indices, overall index, monthly data, 1972M01-2026M10",
+   "descriptiondefault": false,
+   "heading": [
+    "contentscode"
+   ],
+   "stub": [
+    "timeperiod_m"
+   ],
+   "matrix": "11xs",
+   "subject-code": "khi",
+   "subject-area": "Consumer price index"
+  },
+  "contact": [
+   {
+    "raw": "<A HREF='https://stat.fi/en/statistics/khi' TARGET=_blank>Statistics' homepage</A>"
+   }
+  ]
+ },
+ "value": [
+  927.11,
+  473.85,
+  327.56,
+  243.33,
+  192.17,
+  171.59,
+  158.94,
+  149.39,
+  136.15,
+  125.15,
+  101.95,
+  933.29,
+  477.01,
+  329.74,
+  244.95,
+  193.45,
+  172.74,
+  160,
+  150.39,
+  137.06,
+  125.98,
+  102.63,
+  937.38,
+  479.1,
+  331.19,
+  246.02,
+  194.3,
+  173.49,
+  160.71,
+  151.05,
+  137.66,
+  126.54,
+  103.08
+ ]
+}

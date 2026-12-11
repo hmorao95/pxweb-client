@@ -1,0 +1,23 @@
+[
+ {
+  "id": "12gd.px",
+  "path": "/ehi",
+  "title": "12gd -- Price of District Heating by Type of Consumer, 1996M01-2026M09",
+  "score": 1.17810833,
+  "published": "2026-12-09T09:37:00"
+ },
+ {
+  "id": "13rb.px",
+  "path": "/ehi",
+  "title": "13rb -- Price of electricity by type of consumer, 2008M01-2026M09",
+  "score": 0.9772254,
+  "published": "2026-12-09T09:37:00"
+ },
+ {
+  "id": "142i.px",
+  "path": "/ehi",
+  "title": "142i -- The price of electric energy to households by type of consumer (incl. VAT 24/10 %), 2022M01-2023M05",
+  "score": 0.852366447,
+  "published": "2026-07-01T17:44:00"
+ }
+]

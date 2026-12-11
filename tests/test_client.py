@@ -1,0 +1,576 @@
+"""Tests for :class:`pxweb.PxWebClient` against mocked v1 and v2 services."""
+
+from __future__ import annotations
+
+import logging
+
+import pandas as pd
+import pytest
+import requests
+import responses
+from responses import matchers
+from wrapkit.http import RateLimitError
+
+from pxweb import (
+    BotChallengeError,
+    PxWebClient,
+    PxWebError,
+    PxWebHTTPError,
+    get_preset,
+    list_presets,
+)
+from pxweb.client import _api_from_url
+from tests.conftest import HAGSTOFA, SCB, STATFIN, add_json, body_of, load
+
+SCB_META = f"{SCB}/tables/TAB6596/metadata"
+SCB_DATA = f"{SCB}/tables/TAB6596/data"
+STATFIN_TABLE = f"{STATFIN}/en/StatFin/khi/11xs.px"
+
+
+# -- presets and construction ----------------------------------------------
+
+
+def test_presets():
+    """Presets are found by key or alias; unknown names are refused."""
+    assert get_preset("Sweden").name == "scb"
+    assert get_preset("åland").name == "asub"
+    with pytest.raises(ValueError, match="Unknown preset 'mars'"):
+        get_preset("mars")
+    table = list_presets()
+    assert set(table["preset"]) == {
+        "scb",
+        "statfin",
+        "hagstofa",
+        "asub",
+        "statgl",
+        "ssb",
+    }
+    rates = dict(zip(table["preset"], table["rate_limit"], strict=True))
+    assert str(rates["scb"]).startswith("1 request every 1 s")
+
+
+def test_client_from_preset(scb, statfin):
+    """A preset sets the API version, database, language and limits."""
+    assert scb.api == "v2"
+    assert scb.database is None
+    assert scb.cell_limit() == 100_000
+    assert statfin.api == "v1"
+    assert statfin.database == "StatFin"
+    assert "database='StatFin'" in repr(statfin)
+    assert repr(scb) == f"PxWebClient(api='v2', base_url='{SCB}', lang='en')"
+
+
+def test_client_from_base_url():
+    """A base URL guesses its version; a preset's URL takes the preset's limits."""
+    client = PxWebClient(base_url=f"{STATFIN}/", database="StatFin_Passiivi", lang="FI")
+    assert client.preset is not None
+    assert client.preset.name == "statfin"
+    assert client.database == "StatFin_Passiivi"
+    assert client.lang == "fi"
+    other = PxWebClient(base_url="https://example.org/api/v2")
+    assert other.preset is None
+    assert other.api == "v2"
+    assert other.rate_limit.requests_per_second == pytest.approx(1.0)
+    assert _api_from_url("https://data.ssb.no/api/pxwebapi/v2") == "v2"
+    assert _api_from_url("https://host/PXWeb/api/v1") == "v1"
+
+
+def test_client_rejects_bad_options():
+    """Bad options fail early."""
+    with pytest.raises(ValueError, match="preset or a base_url"):
+        PxWebClient(None)
+    with pytest.raises(ValueError, match="api must be"):
+        PxWebClient(base_url="https://example.org/api", api="v3")
+    with pytest.raises(ValueError, match="max_cells must be positive"):
+        PxWebClient("scb", max_cells=0)
+    with pytest.raises(RateLimitError):
+        PxWebClient("scb", requests_per_second=5)
+
+
+@responses.activate
+def test_session_and_user_agent():
+    """A caller's session is used; every request names the client."""
+    add_json("GET", f"{SCB}/config", "scb_config")
+    session = requests.Session()
+    with PxWebClient("scb", session=session) as client:
+        assert client._session is session
+        client.config()
+    assert "pxweb-client/0.1.0" in responses.calls[0].request.headers["User-Agent"]
+
+
+# -- v2: Statistics Sweden ----------------------------------------------------
+
+
+@responses.activate
+def test_v2_config_and_cell_limit():
+    """v2 /config is read once; a custom service takes its cap from it."""
+    add_json("GET", "https://example.org/api/v2/config", "scb_config")
+    client = PxWebClient(base_url="https://example.org/api/v2")
+    assert client.cell_limit() == 150_000
+    assert client.config()["maxCallsPerTimeWindow"] == 30
+    assert len(responses.calls) == 1
+    assert (
+        PxWebClient(base_url="https://example.org/api/v2", max_cells=5).cell_limit()
+        == 5
+    )
+
+
+@responses.activate
+def test_v1_config_without_a_cap_falls_back():
+    """A configuration without a cell cap gives the default."""
+    responses.add(
+        responses.GET, "https://example.org/api/v1/en/?config", json={"maxCalls": 1}
+    )
+    client = PxWebClient(base_url="https://example.org/api/v1")
+    assert client.cell_limit() == 100_000
+
+
+@responses.activate
+def test_v1_config_reads_max_cells():
+    """A v1 service's cap is its maxCells."""
+    responses.add(
+        responses.GET,
+        "https://example.org/api/v1/en/?config",
+        json={"maxValues": 5000, "maxCells": 100000},
+    )
+    assert PxWebClient(base_url="https://example.org/api/v1").cell_limit() == 100_000
+
+
+@responses.activate
+def test_v2_search(scb):
+    """v2 search pages /tables and returns ids, labels and folder paths."""
+    add_json(
+        "GET",
+        f"{SCB}/tables",
+        "scb_tables_cpi",
+        match=[
+            matchers.query_param_matcher(
+                {"lang": "en", "pageSize": "3", "pageNumber": "1", "query": "cpi"}
+            )
+        ],
+    )
+    found = scb.search("cpi", limit=3)
+    assert found["id"].tolist() == ["TAB6596", "TAB7052", "TAB6594"]
+    assert found.loc[0, "path"] == "PR/PR0101/PR0101A"
+    assert found.loc[0, "type"] == "table"
+    assert found.loc[0, "updated"] == pd.Timestamp("2026-12-11T07:00:00Z")
+
+
+@responses.activate
+def test_v2_search_pages_until_the_limit(scb):
+    """Further pages are read until the limit is reached."""
+    first = load("scb_tables_cpi")
+    second = load("scb_tables_cpi")
+    second["page"]["pageNumber"] = 2
+    add_json(
+        "GET",
+        f"{SCB}/tables",
+        first,
+        match=[matchers.query_param_matcher({"pageNumber": "1"}, strict_match=False)],
+    )
+    add_json(
+        "GET",
+        f"{SCB}/tables",
+        second,
+        match=[matchers.query_param_matcher({"pageNumber": "2"}, strict_match=False)],
+    )
+    found = scb.search("cpi", limit=5)
+    assert len(found) == 5
+    assert len(responses.calls) == 2
+
+
+@responses.activate
+def test_v2_browse_filters_by_folder(scb):
+    """v2 browse lists every table and keeps those under the folder."""
+    payload = load("scb_tables_cpi")
+    payload["page"]["totalPages"] = 1
+    add_json("GET", f"{SCB}/tables", payload)
+    assert len(scb.browse()) == 3
+    under = scb.browse("pr0101c")
+    assert under["id"].tolist() == ["TAB6594"]
+    assert list(under.columns) == ["id", "type", "label", "updated", "path"]
+
+
+def test_search_rejects_bad_limit(scb):
+    """The limit must be positive."""
+    with pytest.raises(ValueError, match="limit must be positive"):
+        scb.search("x", limit=0)
+
+
+@responses.activate
+def test_v2_variables_and_values(scb):
+    """Variables and values come from the JSON-stat metadata."""
+    add_json(
+        "GET",
+        SCB_META,
+        "scb_metadata_TAB6596",
+        match=[matchers.query_param_matcher({"lang": "en"})],
+    )
+    variables = scb.variables("TAB6596")
+    assert variables["code"].tolist() == ["ContentsCode", "Tid"]
+    assert variables["time"].tolist() == [False, True]
+    assert variables["n_values"].tolist() == [4, 6]
+    values = scb.values("TAB6596", "observations")
+    assert values.loc[0, "label"] == "CPI, fixed index numbers"
+
+
+@responses.activate
+def test_v2_data(scb):
+    """v2 data is one POST with the resolved selection; tidy has labels."""
+    add_json("GET", SCB_META, "scb_metadata_TAB6596")
+    add_json(
+        "POST",
+        SCB_DATA,
+        "scb_data_TAB6596",
+        match=[
+            matchers.query_param_matcher({"lang": "en", "outputFormat": "json-stat2"})
+        ],
+    )
+    tidy = scb.data(
+        "TAB6596", {"ContentsCode": ["00000808", "Annual changes"], "Tid": "top(3)"}
+    )
+    assert body_of(1) == {
+        "selection": [
+            {"variableCode": "ContentsCode", "valueCodes": ["00000808", "00000804"]},
+            {"variableCode": "Tid", "valueCodes": ["2026M09", "2026M10", "2026M11"]},
+        ]
+    }
+    assert len(tidy) == 6
+    assert tidy.columns.tolist()[:4] == [
+        "date",
+        "period",
+        "ContentsCode",
+        "ContentsCode_label",
+    ]
+    assert tidy.loc[
+        tidy["period"].eq("2026M11") & tidy["ContentsCode"].eq("00000808"), "value"
+    ].item() == pytest.approx(126.7)
+
+
+@responses.activate
+def test_v2_data_wide_and_polars(scb):
+    """wide=True pivots by label; as_polars returns polars."""
+    add_json("GET", SCB_META, "scb_metadata_TAB6596")
+    add_json("POST", SCB_DATA, "scb_data_TAB6596")
+    add_json("GET", SCB_META, "scb_metadata_TAB6596")
+    add_json("POST", SCB_DATA, "scb_data_TAB6596")
+    selection = {"ContentsCode": "00000808,00000804", "Tid": "top(3)"}
+    wide = scb.data("TAB6596", selection, wide=True)
+    assert list(wide.columns) == [
+        "date",
+        "period",
+        "Annual changes",
+        "CPI, fixed index numbers",
+    ]
+    frame = scb.data("TAB6596", selection, as_polars=True)
+    assert frame.shape == (6, 7)
+
+
+@responses.activate
+def test_data_is_split_into_chunks(caplog):
+    """A query over the cap is split along time; the chunks are joined."""
+    client = PxWebClient("scb", max_cells=4)
+    add_json("GET", SCB_META, "scb_metadata_TAB6596")
+    first = load("scb_data_TAB6596")
+    add_json("POST", SCB_DATA, first)
+    add_json("POST", SCB_DATA, first)
+    with caplog.at_level(logging.INFO, logger="pxweb"):
+        tidy = client.data(
+            "TAB6596", {"ContentsCode": "00000808,00000804", "Tid": "top(3)"}
+        )
+    assert [b["selection"][1]["valueCodes"] for b in (body_of(1), body_of(2))] == [
+        ["2026M09", "2026M10"],
+        ["2026M11"],
+    ]
+    assert len(tidy) == 12  # the mock answers the same dataset twice
+    assert "6 cells over the cap of 4; 2 requests" in caplog.text
+
+
+@responses.activate
+def test_unknown_value_fails_before_data(scb):
+    """A bad value is caught locally; no data request is sent."""
+    add_json("GET", SCB_META, "scb_metadata_TAB6596")
+    with pytest.raises(ValueError, match="no value '1999M01'"):
+        scb.data("TAB6596", {"Tid": "1999M01"})
+    assert len(responses.calls) == 1
+
+
+@responses.activate
+def test_save(scb, tmp_path):
+    """save() writes the data by extension."""
+    add_json("GET", SCB_META, "scb_metadata_TAB6596")
+    add_json("POST", SCB_DATA, "scb_data_TAB6596")
+    path = scb.save(tmp_path / "cpi.csv", "TAB6596", {"Tid": "top(3)"})
+    assert pd.read_csv(path).shape == (6, 7)
+
+
+def test_v1_only_calls(scb):
+    """databases() is a v1 call."""
+    with pytest.raises(PxWebError, match="needs PxWeb API v1"):
+        scb.databases()
+
+
+# -- v1: Statistics Finland and Statistics Iceland ------------------------------
+
+
+@responses.activate
+def test_v1_config(statfin):
+    """v1 configuration comes from ?config under the language."""
+    responses.add(
+        responses.GET,
+        f"{STATFIN}/en/?config",
+        json=load("statfin_config"),
+        match=[matchers.query_string_matcher("config")],
+    )
+    assert statfin.config()["maxCalls"] == 40
+
+
+@responses.activate
+def test_v1_databases(hagstofa):
+    """The databases of a v1 service are listed from the language root."""
+    add_json("GET", f"{HAGSTOFA}/en/", "hagstofa_databases")
+    dbs = hagstofa.databases()
+    assert dbs["database"].tolist()[:2] == ["Atvinnuvegir", "Efnahagur"]
+
+
+@responses.activate
+def test_v1_browse(statfin):
+    """v1 browse lists a level; ids are paths to pass on."""
+    add_json("GET", f"{STATFIN}/en/StatFin/khi/", "statfin_level_khi")
+    level = statfin.browse("khi")
+    assert level["id"].tolist()[0] == "khi/11xc.px"
+    assert level["type"].unique().tolist() == ["table"]
+    responses.add(
+        responses.GET,
+        f"{STATFIN}/en/StatFin/",
+        json=[{"id": "khi", "type": "l", "text": "Consumer price index"}],
+    )
+    top = statfin.browse()
+    assert top.loc[0, "id"] == "khi"
+    assert top.loc[0, "type"] == "folder"
+    assert pd.isna(top.loc[0, "updated"])
+
+
+@responses.activate
+def test_v1_search(statfin):
+    """v1 search asks the database root, without a trailing slash."""
+    add_json(
+        "GET",
+        f"{STATFIN}/en/StatFin",
+        "statfin_search_consumer",
+        match=[matchers.query_param_matcher({"query": "consumer"})],
+    )
+    found = statfin.search("consumer", limit=2)
+    assert found["id"].tolist() == ["ehi/12gd.px", "ehi/13rb.px"]
+    assert found.loc[0, "path"] == "ehi"
+
+
+def test_v1_search_needs_a_database(hagstofa):
+    """Searching a v1 service needs a database."""
+    with pytest.raises(ValueError, match="needs a database"):
+        hagstofa.search("price")
+
+
+@responses.activate
+def test_v1_data(statfin):
+    """v1 data is a POST of a json-stat2 query to the table."""
+    add_json("GET", STATFIN_TABLE, "statfin_metadata_11xs")
+    add_json("POST", STATFIN_TABLE, "statfin_data_11xs")
+    tidy = statfin.data("khi/11xs.px", {"time": ["2026M08", "2026M09", "2026M10"]})
+    assert body_of(1) == {
+        "query": [
+            {
+                "code": "timeperiod_m",
+                "selection": {
+                    "filter": "item",
+                    "values": ["2026M08", "2026M09", "2026M10"],
+                },
+            },
+            {
+                "code": "contentscode",
+                "selection": {
+                    "filter": "item",
+                    "values": [
+                        f"ip_0_{y}"
+                        for y in (
+                            1972,
+                            1977,
+                            1981,
+                            1985,
+                            1990,
+                            1995,
+                            2000,
+                            2005,
+                            2010,
+                            2015,
+                            2025,
+                        )
+                    ],
+                },
+            },
+        ],
+        "response": {"format": "json-stat2"},
+    }
+    assert len(tidy) == 33
+    assert tidy["date"].min() == pd.Timestamp("2026-08-01")
+
+
+@responses.activate
+def test_v1_data_without_default_database(hagstofa):
+    """Without a database, the table path starts with it."""
+    table = f"{HAGSTOFA}/en/Efnahagur/visitolur/1_vnv/1_vnv/VIS01000.px"
+    add_json("GET", table, "hagstofa_metadata_vis01000")
+    add_json("POST", table, "hagstofa_data_vis01000")
+    wide = hagstofa.data(
+        "Efnahagur/visitolur/1_vnv/1_vnv/VIS01000.px",
+        {"Month": "top(2)", "Index": "CPI", "Item": "index,change_A"},
+        wide=True,
+    )
+    assert wide["period"].tolist() == ["2026M10", "2026M11"]
+    assert wide["Consumer price index | Index"].tolist() == [700.4, 696.6]
+
+
+# -- errors, retries and challenges --------------------------------------------
+
+
+@responses.activate
+def test_v2_problem_json(scb):
+    """A v2 error carries the Problem JSON title and detail."""
+    add_json(
+        "GET",
+        f"{SCB}/tables/NOPE/metadata",
+        {"type": "x", "title": "Non-existent table", "status": 404, "detail": "NOPE"},
+        status=404,
+    )
+    with pytest.raises(
+        PxWebHTTPError, match=r"\[404\]: Non-existent table: NOPE"
+    ) as info:
+        scb.metadata("NOPE")
+    assert info.value.status_code == 404
+    assert info.value.detail == "Non-existent table: NOPE"
+
+
+@responses.activate
+def test_v1_text_error(statfin):
+    """A v1 error is a short text (served as HTML), kept as the detail."""
+    responses.add(
+        responses.POST,
+        STATFIN_TABLE,
+        body="Bad Request",
+        status=400,
+        content_type="text/html",
+    )
+    with pytest.raises(PxWebHTTPError, match="Bad Request"):
+        statfin._fetch("khi/11xs.px", {"x": ["1"]})
+
+
+@responses.activate
+def test_v1_forbidden_is_explained(statfin):
+    """A bare 403 hints at the cell cap."""
+    responses.add(responses.POST, STATFIN_TABLE, body="", status=403)
+    with pytest.raises(PxWebHTTPError, match="cell cap"):
+        statfin._fetch("khi/11xs.px", {"x": ["1"]})
+
+
+@responses.activate
+def test_html_page_is_a_challenge(scb):
+    """A 200 with an HTML page is refused, not parsed."""
+    responses.add(
+        responses.GET,
+        f"{SCB}/config",
+        body="<html><body>Hi</body></html>",
+        content_type="text/html",
+    )
+    with pytest.raises(BotChallengeError, match="bot challenge") as info:
+        scb.config()
+    assert info.value.status_code == 200
+
+
+@responses.activate
+def test_captcha_error_page_is_a_challenge(scb):
+    """An error page that mentions a CAPTCHA is a challenge."""
+    responses.add(
+        responses.GET,
+        f"{SCB}/config",
+        body="<!DOCTYPE html><title>Please complete the CAPTCHA</title>",
+        status=403,
+    )
+    with pytest.raises(BotChallengeError):
+        scb.config()
+
+
+@responses.activate
+def test_success_that_is_not_json(scb):
+    """A success answer that is not JSON is an error."""
+    responses.add(
+        responses.GET, f"{SCB}/config", body="nope", content_type="application/json"
+    )
+    with pytest.raises(PxWebError, match="not JSON"):
+        scb.config()
+
+
+@responses.activate
+def test_retries_on_503(scb, sleeps):
+    """A 503 is retried after the Retry-After wait."""
+    responses.add(
+        responses.GET, f"{SCB}/config", status=503, headers={"Retry-After": "7"}
+    )
+    add_json("GET", f"{SCB}/config", "scb_config")
+    assert scb.config()["maxDataCells"] == 150_000
+    assert 7.0 in sleeps
+
+
+@responses.activate
+def test_gives_up_after_the_retries(scb):
+    """The last error answer is raised once the retries are used up."""
+    for _ in range(5):
+        responses.add(
+            responses.GET, f"{SCB}/config", status=500, json={"title": "boom"}
+        )
+    with pytest.raises(PxWebHTTPError, match=r"\[500\]: boom"):
+        scb.config()
+    assert len(responses.calls) == 5
+
+
+@responses.activate
+def test_long_retry_after_is_not_waited(scb):
+    """A Retry-After over the policy's cap ends the retries at once."""
+    responses.add(
+        responses.GET, f"{SCB}/config", status=429, headers={"Retry-After": "9999"}
+    )
+    with pytest.raises(PxWebHTTPError, match="429"):
+        scb.config()
+    assert len(responses.calls) == 1
+
+
+@responses.activate
+def test_connection_errors_are_retried(scb):
+    """A dropped connection is retried."""
+    responses.add(
+        responses.GET, f"{SCB}/config", body=requests.ConnectionError("reset")
+    )
+    add_json("GET", f"{SCB}/config", "scb_config")
+    assert scb.config()["apiVersion"] == "2.3.2"
+
+
+@responses.activate
+def test_certificate_errors_are_not_retried(scb):
+    """A failed certificate check cannot heal and is raised at once."""
+    responses.add(
+        responses.GET, f"{SCB}/config", body=requests.exceptions.SSLError("bad cert")
+    )
+    with pytest.raises(requests.exceptions.SSLError):
+        scb.config()
+    assert len(responses.calls) == 1
+
+
+@responses.activate
+def test_requests_are_throttled(scb, sleeps):
+    """Requests to one host keep to the preset's rate."""
+    add_json("GET", f"{SCB}/config", "scb_config")
+    add_json("GET", f"{SCB}/config", "scb_config")
+    scb.config()
+    scb._config = None
+    scb.config()
+    assert sleeps
+    assert max(sleeps) <= 1.0

@@ -1,0 +1,145 @@
+"""Tests for the ``pxweb`` command line, driven through ``main``."""
+
+from __future__ import annotations
+
+import io
+import json
+import logging
+
+import pandas as pd
+import pytest
+import responses
+
+import pxweb.__main__ as cli_module
+from pxweb.__main__ import _text, cli, main
+from tests.conftest import HAGSTOFA, SCB, STATFIN, add_json
+
+SCB_META = f"{SCB}/tables/TAB6596/metadata"
+SCB_DATA = f"{SCB}/tables/TAB6596/data"
+
+
+def test_text():
+    """Fire's tuples are joined back into text."""
+    assert _text(("a", 1)) == "a,1"
+    assert _text(5) == "5"
+
+
+def test_presets(capsys):
+    """The presets are printed as CSV."""
+    main(["presets"])
+    out = capsys.readouterr().out
+    assert out.startswith("preset,label,api")
+    assert "statfin" in out
+
+
+@responses.activate
+def test_config(capsys):
+    """Config prints JSON."""
+    add_json("GET", f"{SCB}/config", "scb_config")
+    main(["config"])
+    assert json.loads(capsys.readouterr().out)["maxDataCells"] == 150_000
+
+
+@responses.activate
+def test_databases_and_browse(capsys):
+    """Databases and browse take the global options."""
+    add_json("GET", f"{HAGSTOFA}/en/", "hagstofa_databases")
+    main(["--preset", "iceland", "databases"])
+    assert "Efnahagur" in capsys.readouterr().out
+    add_json("GET", f"{STATFIN}/en/StatFin/khi/", "statfin_level_khi")
+    main(["--preset", "statfin", "browse", "khi"])
+    assert "khi/11xc.px" in capsys.readouterr().out
+
+
+@responses.activate
+def test_search(capsys):
+    """Search prints the matching tables."""
+    add_json("GET", f"{STATFIN}/en/StatFin", "statfin_search_consumer")
+    main(["--preset", "statfin", "search", "consumer", "--limit", "1"])
+    out = capsys.readouterr().out
+    assert "ehi/12gd.px" in out
+    assert "13rb" not in out
+
+
+@responses.activate
+def test_variables_and_values(capsys):
+    """Variables and values describe a table."""
+    add_json("GET", SCB_META, "scb_metadata_TAB6596")
+    main(["variables", "TAB6596"])
+    assert "ContentsCode,observations,False,False,4" in capsys.readouterr().out
+    add_json("GET", SCB_META, "scb_metadata_TAB6596")
+    main(["values", "TAB6596", "Tid"])
+    assert "2026M11,2026M11" in capsys.readouterr().out
+
+
+@responses.activate
+def test_data_to_stdout_and_file(capsys, tmp_path):
+    """Data prints CSV, or writes a file with --out."""
+    for _ in range(2):
+        add_json("GET", SCB_META, "scb_metadata_TAB6596")
+        add_json("POST", SCB_DATA, "scb_data_TAB6596")
+    main(
+        [
+            "data",
+            "TAB6596",
+            "--select",
+            "ContentsCode=00000808,00000804;Tid=top(3)",
+            "--wide",
+        ]
+    )
+    out = capsys.readouterr().out
+    assert (
+        out.splitlines()[0] == 'date,period,Annual changes,"CPI, fixed index numbers"'
+    )
+    target = tmp_path / "cpi.parquet"
+    main(["data", "TAB6596", "--select", "Tid=top(3)", "--out", str(target)])
+    assert f"Wrote 6 rows to {target}" in capsys.readouterr().out
+    assert pd.read_parquet(target).shape == (6, 7)
+
+
+@responses.activate
+def test_errors_exit_1(capsys):
+    """A service error is one line on stderr and exit status 1."""
+    add_json(
+        "GET",
+        f"{SCB}/tables/NOPE/metadata",
+        {"title": "Non-existent table"},
+        status=404,
+    )
+    with pytest.raises(SystemExit) as info:
+        main(["variables", "NOPE"])
+    assert info.value.code == 1
+    assert "Error: PxWeb request to" in capsys.readouterr().err
+
+
+def test_bad_selection_exits_1(capsys):
+    """A malformed --select is reported before any request."""
+    with pytest.raises(SystemExit):
+        main(["data", "TAB6596", "--select", "Tid"])
+    assert "variable=values" in capsys.readouterr().err
+
+
+@responses.activate
+def test_logging_flags(tmp_path):
+    """--log-level and --log-file attach the CLI's handlers."""
+    add_json("GET", f"{SCB}/config", "scb_config")
+    log_file = tmp_path / "pxweb.log"
+    main(["config", "--log-level", "debug", "--log-file", str(log_file)])
+    assert "HTTP 200 for GET" in log_file.read_text("utf-8")
+    assert logging.getLogger("pxweb").level == logging.DEBUG
+
+
+def test_cli_returns_none(monkeypatch):
+    """The console-script entry point drops the command's value."""
+    monkeypatch.setattr("sys.argv", ["pxweb", "presets"])
+    monkeypatch.setattr(cli_module, "_utf8_pipes", lambda: None)
+    assert cli() is None
+
+
+def test_utf8_pipes(monkeypatch):
+    """Redirected streams are switched to UTF-8; consoles are left alone."""
+    out = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+    monkeypatch.setattr("sys.__stdout__", out)
+    monkeypatch.setattr("sys.__stderr__", None)
+    cli_module._utf8_pipes()
+    assert out.encoding == "utf-8"

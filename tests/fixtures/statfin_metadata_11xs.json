@@ -1,0 +1,56 @@
+{
+ "title": "Consumer Price Indices, overall index by Month and Information",
+ "variables": [
+  {
+   "code": "timeperiod_m",
+   "text": "Month",
+   "values": [
+    "2026M05",
+    "2026M06",
+    "2026M07",
+    "2026M08",
+    "2026M09",
+    "2026M10"
+   ],
+   "valueTexts": [
+    "2026M05",
+    "2026M06",
+    "2026M07",
+    "2026M08",
+    "2026M09",
+    "2026M10"
+   ],
+   "time": true
+  },
+  {
+   "code": "contentscode",
+   "text": "Information",
+   "values": [
+    "ip_0_1972",
+    "ip_0_1977",
+    "ip_0_1981",
+    "ip_0_1985",
+    "ip_0_1990",
+    "ip_0_1995",
+    "ip_0_2000",
+    "ip_0_2005",
+    "ip_0_2010",
+    "ip_0_2015",
+    "ip_0_2025"
+   ],
+   "valueTexts": [
+    "Point figure, 1972=100",
+    "Point figure, 1977=100",
+    "Point figure, 1981=100",
+    "Point figure, 1985=100",
+    "Point figure, 1990=100",
+    "Point figure, 1995=100",
+    "Point figure, 2000=100",
+    "Point figure, 2005=100",
+    "Point figure, 2010=100",
+    "Point figure, 2015=100",
+    "Point figure, 2025=100"
+   ]
+  }
+ ]
+}

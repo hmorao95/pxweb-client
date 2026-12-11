@@ -1,0 +1,58 @@
+{
+ "title": "Consumer price index and changes, base 1988=100",
+ "variables": [
+  {
+   "code": "Month",
+   "text": "Month",
+   "values": [
+    "2026M06",
+    "2026M07",
+    "2026M08",
+    "2026M09",
+    "2026M10",
+    "2026M11"
+   ],
+   "valueTexts": [
+    "2026M06",
+    "2026M07",
+    "2026M08",
+    "2026M09",
+    "2026M10",
+    "2026M11"
+   ],
+   "time": true
+  },
+  {
+   "code": "Index",
+   "text": "Index",
+   "values": [
+    "CPI",
+    "CPILH"
+   ],
+   "valueTexts": [
+    "Consumer price index",
+    "Consumer price index less housing cost"
+   ]
+  },
+  {
+   "code": "Item",
+   "text": "Item",
+   "values": [
+    "index",
+    "change_M",
+    "change_A",
+    "A_rate_M",
+    "A_rate_3M",
+    "A_rate_6M"
+   ],
+   "valueTexts": [
+    "Index",
+    "Monthly change, %",
+    "Annual change, %",
+    "Annualized rate, latest month, %",
+    "Annualized rate, 3 month, %",
+    "Annualized rate,  6 month, %"
+   ]
+  }
+ ]
+}

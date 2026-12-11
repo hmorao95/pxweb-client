@@ -1,0 +1,145 @@
+{
+ "version": "2.0",
+ "class": "dataset",
+ "label": "Consumer Price Index (CPI), total 2020=100 by month",
+ "source": "Statistics Sweden",
+ "updated": "2026-12-11T07:00:00Z",
+ "link": {
+  "related": [
+   {
+    "extension": {
+     "relation": "statistics-homepage",
+     "category": null,
+     "metaid": "PRODUCTCODE:PR0101"
+    },
+    "href": "https://www.scb.se/PR0101-en",
+    "label": "Statistics page",
+    "type": "text/html"
+   }
+  ]
+ },
+ "note": [
+  "From year 2026, the new reference year for the CPI will be 2020 instead of the current reference year 1980. However, the CPI with reference year 1980 will continue to be published until 2030. After that, only the CPI with reference year 2020 will be published.",
+  "The annual change is calculated on shadow index numbers with two decimals. For legal and contractual index-linking, the fixed CPI totals (2020=100) are normally used.",
+  "The monthly change is calculated on shadow index numbers with two decimals.",
+  "Shadow index numbers differ in some months from the corresponding fixed index numbers, which are the index numbers used in regulations referring to the consumer price index in laws, ordinances and agreements. The shadow index numbers are adjusted to take into account certain inadequacies in the basic data on prices or in the methods used for calculating fixed index numbers. Thus, they are consistent with the index for main and subgroups, where corresponding adjustments have been made."
+ ],
+ "role": {
+  "time": [
+   "Tid"
+  ],
+  "metric": [
+   "ContentsCode"
+  ]
+ },
+ "id": [
+  "ContentsCode",
+  "Tid"
+ ],
+ "size": [
+  2,
+  3
+ ],
+ "dimension": {
+  "ContentsCode": {
+   "label": "observations",
+   "category": {
+    "index": {
+     "00000808": 0,
+     "00000804": 1
+    },
+    "label": {
+     "00000808": "CPI, fixed index numbers",
+     "00000804": "Annual changes"
+    },
+    "unit": {
+     "00000808": {
+      "base": "index",
+      "decimals": 2
+     },
+     "00000804": {
+      "base": "index",
+      "decimals": 1
+     }
+    }
+   },
+   "extension": {
+    "elimination": false,
+    "refperiod": {
+     "00000808": "",
+     "00000804": ""
+    },
+    "show": "value",
+    "measuringType": {
+     "00000808": "Average",
+     "00000804": "Average"
+    },
+    "priceType": {
+     "00000808": "NotApplicable",
+     "00000804": "NotApplicable"
+    },
+    "adjustment": {
+     "00000808": "None",
+     "00000804": "None"
+    },
+    "basePeriod": {
+     "00000808": "2020",
+     "00000804": "2020"
+    },
+    "alternativeText": {
+     "00000808": "CPI, fixed index numbers",
+     "00000804": "Annual changes"
+    }
+   }
+  },
+  "Tid": {
+   "label": "month",
+   "category": {
+    "index": {
+     "2026M09": 0,
+     "2026M10": 1,
+     "2026M11": 2
+    },
+    "label": {
+     "2026M09": "2026M09",
+     "2026M10": "2026M10",
+     "2026M11": "2026M11"
+    }
+   },
+   "extension": {
+    "elimination": false,
+    "show": "code"
+   }
+  }
+ },
+ "extension": {
+  "px": {
+   "infofile": "PR0101",
+   "tableid": "TAB6596",
+   "decimals": 1,
+   "official-statistics": true,
+   "aggregallowed": false,
+   "copyright": false,
+   "language": "en",
+   "contents": "Consumer Price Index (CPI), total 2020=100",
+   "descriptiondefault": false,
+   "heading": [
+    "ContentsCode",
+    "Tid"
+   ],
+   "stub": [],
+   "matrix": "TAB6596",
+   "subject-code": "PR",
+   "subject-area": "Prices and Consumption"
+  },
+  "discontinued": null
+ },
+ "value": [
+  125.94,
+  125.97,
+  126.7,
+  1.1,
+  0.9,
+  1.9
+ ]
+}
