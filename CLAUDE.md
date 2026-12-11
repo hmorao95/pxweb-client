@@ -19,7 +19,6 @@ Key reminders for this repo:
 - No response cache: every call asks the service. Do not add a disk cache.
 - The services need no key. Never commit secrets.
 - Releases bump the version in `pyproject.toml`, `CITATION.cff`,
-  `src/pxweb/__init__.py`, `pxweb.client.VERSION`, the README citation and
-  `uv.lock` together.
+  `src/pxweb/__init__.py`, the README citation and `uv.lock` together.
 - Keep the README "Data and terms" section and `tests/fixtures/NOTICE.md` true
   for every preset.

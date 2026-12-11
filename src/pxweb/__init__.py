@@ -14,8 +14,8 @@ from pxweb.jsonstat import parse_jsonstat2, period_date, to_tidy, to_wide
 from pxweb.presets import PRESETS, Preset, get_preset
 from pxweb.selection import TableMeta, Variable
 
-# Keep in sync with [project.version] in pyproject.toml, CITATION.cff and
-# pxweb.client.VERSION (the User-Agent).
+# Keep in sync with [project.version] in pyproject.toml and CITATION.cff (the
+# client reads it for the User-Agent).
 __version__ = "0.1.0"
 
 __all__ = [

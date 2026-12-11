@@ -10,8 +10,8 @@ import pandas as pd
 import pytest
 import responses
 
-import pxweb.__main__ as cli_module
-from pxweb.__main__ import _text, cli, main
+import pxweb.cli as cli_module
+from pxweb.cli import _text, cli, main
 from tests.conftest import HAGSTOFA, SCB, STATFIN, add_json
 
 SCB_META = f"{SCB}/tables/TAB6596/metadata"

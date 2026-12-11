@@ -22,7 +22,7 @@ import wrapkit.http
 
 import pxweb.client
 from pxweb import PxWebClient
-from pxweb.__main__ import _CLI_HANDLER_FLAG
+from pxweb.cli import _CLI_HANDLER_FLAG
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

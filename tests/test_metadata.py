@@ -6,7 +6,6 @@ import logging
 from pathlib import Path
 
 import pxweb
-from pxweb.client import VERSION
 
 # Repository root (this file lives in ``tests/``).
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,12 +22,11 @@ def _pyproject_version() -> str:
 
 
 def test_versions_agree():
-    """pyproject, CITATION.cff, the README, __version__ and the User-Agent agree."""
+    """pyproject, CITATION.cff, the README and __version__ agree."""
     version = _pyproject_version()
     assert f'version: "{version}"' in (ROOT / "CITATION.cff").read_text("utf-8")
     assert f"(version {version})" in (ROOT / "README.md").read_text("utf-8")
     assert pxweb.__version__ == version
-    assert version == VERSION
 
 
 def test_package_is_typed():

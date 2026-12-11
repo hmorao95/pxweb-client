@@ -30,9 +30,12 @@ Layout:
     selection resolution (`expand`, `resolve`), cell counting and `chunk`.
   - `jsonstat.py`: JSON-stat 2.0 parsing, `period_date`, `to_tidy`, `to_wide`.
   - `exceptions.py`: `PxWebError`, `PxWebHTTPError`, `BotChallengeError`.
-  - `__main__.py`: the Fire CLI (`PxWebCLI`; `main`, which returns the
+  - `cli.py`: the Fire CLI (`PxWebCLI`; `main`, which returns the
     command's value; `cli`, the console script, which returns `None` and
     switches redirected stdout/stderr to UTF-8 on Windows).
+  - `__main__.py`: only calls `pxweb.cli.cli`, so `python -m pxweb` works.
+  - `__init__.py`: re-exports the public API and defines `__version__` (the
+    client imports it inside `PxWebClient.__init__` for the User-Agent).
 - `tests/`: network-free pytest suite; `tests/fixtures/` holds trimmed real
   answers (see its `NOTICE.md`); `tests/test_live.py` is marked `live`.
 - `docs/`: Sphinx site. `examples/`: a runnable example (calls the services).
@@ -197,7 +200,7 @@ section true for every preset. The MIT License covers the code only.
   the repository owner; do not skip hooks.
 - Releasing: move `[Unreleased]` under a new version; bump the version in
   `pyproject.toml`, `CITATION.cff`, `src/pxweb/__init__.py`,
-  `pxweb.client.VERSION`, the README citation and `uv.lock`; tag and
+  the README citation and `uv.lock`; tag and
   `gh release create`. Publishing a release runs
   `.github/workflows/publish.yml` (no manual trigger), which checks that the
   tag, pyproject, CITATION and `__version__` agree, then `uv build` and
