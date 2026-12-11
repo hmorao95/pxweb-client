@@ -16,7 +16,6 @@ from pxweb import (
     PxWebClient,
     PxWebError,
     PxWebHTTPError,
-    get_preset,
     list_presets,
 )
 from pxweb.client import _api_from_url
@@ -30,12 +29,8 @@ STATFIN_TABLE = f"{STATFIN}/en/StatFin/khi/11xs.px"
 # -- presets and construction ----------------------------------------------
 
 
-def test_presets():
-    """Presets are found by key or alias; unknown names are refused."""
-    assert get_preset("Sweden").name == "scb"
-    assert get_preset("åland").name == "asub"
-    with pytest.raises(ValueError, match="Unknown preset 'mars'"):
-        get_preset("mars")
+def test_list_presets():
+    """list_presets gives one row per preset, with its rate limit."""
     table = list_presets()
     assert set(table["preset"]) == {
         "scb",

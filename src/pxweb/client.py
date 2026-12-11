@@ -53,9 +53,6 @@ if TYPE_CHECKING:
 #: The distribution name, for the User-Agent and the polars install hint.
 DIST = "pxweb-client"
 
-#: The version sent in the User-Agent. Keep in step with ``__version__``.
-VERSION = "0.1.0"
-
 #: Seconds before a request times out.
 DEFAULT_TIMEOUT = 60.0
 
@@ -174,6 +171,9 @@ class PxWebClient:
             ValueError: If the preset, the API version or ``max_cells`` is not
                 valid.
         """
+        # Imported here, not at the top: the package imports this module first.
+        from pxweb import __version__
+
         chosen: Preset | None = None
         if base_url is None:
             if preset is None:
@@ -201,7 +201,7 @@ class PxWebClient:
         self._session = session or requests.Session()
         self._owns_session = session is None
         self.user_agent = user_agent(
-            DIST, VERSION, "https://github.com/hmorao95/pxweb-client"
+            DIST, __version__, "https://github.com/hmorao95/pxweb-client"
         )
         self.rate_limit = chosen.rate_limit if chosen else DEFAULT_RATE_LIMIT
         self._throttle = Throttle(

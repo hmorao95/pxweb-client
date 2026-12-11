@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Code moved to the standard wrapper layout (`cli.py`, `client.py`,
+  `exceptions.py`, ...): the Fire CLI (`PxWebCLI`, `main`, `cli`) moved from
+  `pxweb/__main__.py` to `pxweb/cli.py`; `python -m pxweb` still works. The
+  User-Agent version now comes from `pxweb.__version__`; the duplicate
+  `pxweb.client.VERSION` constant is gone. The console script now targets
+  `pxweb.cli:cli`. Public imports from `pxweb` are unchanged.
+
 ## [0.1.0] - 2026-12-11
 
 ### Added

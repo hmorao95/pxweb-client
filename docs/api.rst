@@ -62,6 +62,6 @@ Exceptions
 Command line
 ------------
 
-.. autofunction:: pxweb.__main__.main
+.. autofunction:: pxweb.cli.main
 
-.. autofunction:: pxweb.__main__.cli
+.. autofunction:: pxweb.cli.cli
