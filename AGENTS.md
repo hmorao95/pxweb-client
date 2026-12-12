@@ -75,6 +75,15 @@ uv run --group docs sphinx-build -W --keep-going -b html docs docs/_build/html
 uv lock --check
 ```
 
+`uv run pytest` also checks that the version agrees across `pyproject.toml`,
+`CITATION.cff`, the README citation, `__version__` and the User-Agent.
+
+`uvx pre-commit run --all-files` runs the same tools as hooks (install them
+once with `uvx pre-commit install`), plus checks of `pyproject.toml`
+(`validate-pyproject`), of `uv.lock` (`uv-lock`) and of the workflows
+(`zizmor`, `actionlint`, `check-github-workflows`). Every hook is pinned to a
+commit SHA; keep the ruff and codespell hooks at the versions in `uv.lock`.
+
 `uv run pytest -m live --no-cov` runs the smoke tests against the real
 services. Do not weaken the gate to make it pass; a narrow, commented ignore
 is fine where a rule is wrong for one line. `docs/usage.md` mirrors the
@@ -179,6 +188,36 @@ Keep live exploration small: a few requests, one at a time.
   is exact and `chunk` can split along the time variable first.
 - **No cache**: the client stores no answers. Files are written only when the
   caller asks (`save`, `--out`). Do not add a disk cache.
+- **Secrets**: the services need no key. Never commit secrets.
+
+## Writing for human readers
+
+- Comments, docstrings, docs, changelog entries, commit messages and PR
+  descriptions are read later by people who were not in the session that
+  wrote them. Write for them.
+- Base public text on the final code and on facts you checked. Start with the
+  behaviour a user sees or the problem being fixed, then the implementation,
+  and use the real names of functions, files and parameters.
+- Leave out rejected approaches, intermediate edits, tool use, commands run
+  locally, branch or draft status and session history, unless the reader
+  needs them to understand the change.
+- In a PR description, say what changed and why, plus what a reviewer must
+  know that CI cannot show (a live API run, a decision about the data terms).
+  Do not list the checks CI already runs.
+- Keep existing comments that are still useful; change them only when the
+  code change makes them wrong.
+- Before finishing, reread every text you changed as a reader without the
+  session's context would.
+
+## Code review
+
+- Be thorough: report bugs, regressions, weak or missing tests, unclear code,
+  needless complexity and departures from this guide.
+- Number the findings, order them by severity, cite the file and line, and
+  mark each one blocking or non-blocking.
+- Review the change, not the repository: do not report unrelated issues that
+  were already there. Rules meant for agents' workflow do not apply to human
+  authors.
 
 ## Tests
 
@@ -188,11 +227,13 @@ Keep live exploration small: a few requests, one at a time.
   allows it, trim it, and record the request and the changes in
   `tests/fixtures/NOTICE.md`. ÅSUB and Greenland answers stay synthetic.
 - The autouse `sleeps` fixture patches the sleeps and resets the throttle.
+- `tests/test_live.py` is marked `live` and deselected by default.
 
 ## Citation and data terms
 
-Keep `CITATION.cff`, the README citation and the README "Data and terms"
-section true for every preset. The MIT License covers the code only.
+Keep `CITATION.cff`, the README citation, the README "Data and terms"
+section and `tests/fixtures/NOTICE.md` true for every preset. The MIT
+License covers the code only.
 
 ## Git and releases
 
