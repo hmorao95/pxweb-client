@@ -159,4 +159,3 @@ Every package error derives from `pxweb.PxWebError`. A refused request raises
 bot challenge, a CAPTCHA or a block page) raises `pxweb.BotChallengeError`:
 the client does not try to get past it. A selection the metadata rules out
 raises `ValueError` before any data request.
-

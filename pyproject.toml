@@ -102,6 +102,8 @@ DEP002 = ["pyarrow", "polars"]
 skip = "*.lock,.git,.venv,*.csv,*.xlsx,_build,tests/fixtures"
 # Nordic words in the API answers and docs that codespell mistakes for typos.
 ignore-words-list = "tid,ue"
+# The Faroe statbank's domain (hagstova.fo), named in AGENTS.md.
+ignore-regex = "hagstova\\.f[o]\\b"
 
 # --------------------------------------------------------------------------- #
 # interrogate (docstring coverage)
