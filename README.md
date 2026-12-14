@@ -248,7 +248,10 @@ raises `ValueError` before any data request.
 ## Documentation
 
 A Sphinx site (installation, usage, API reference, glossary, changelog) lives
-in `docs/`. Build it with `uv run --group docs sphinx-build docs docs/_build/html`.
+in `docs/`. Build it with
+`uv run --group docs sphinx-build docs docs/_build/html`. CI builds it with
+warnings as errors and publishes it to
+<https://hmorao95.github.io/pxweb-client/> from `main`.
 
 ## Development
 
