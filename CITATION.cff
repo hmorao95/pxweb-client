@@ -1,6 +1,6 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite it as below."
-title: "pxweb-client: A typed Python client for PxWeb statistical databases"
+title: "pxweb-api-client: A typed Python client for PxWeb statistical databases"
 abstract: >-
   A typed Python client for PxWeb statistical databases, API versions 1 and 2,
   with presets for the Nordic statistics offices. It browses and searches
@@ -12,8 +12,8 @@ authors:
   - family-names: "Morão"
     given-names: "Hugo"
     email: "132693995+hmorao95@users.noreply.github.com"
-version: "0.1.0"
-date-released: "2026-12-11"
+version: "0.2.0"
+date-released: "2026-12-18"
 license: MIT
 repository-code: "https://github.com/hmorao95/pxweb-client"
 url: "https://github.com/hmorao95/pxweb-client"

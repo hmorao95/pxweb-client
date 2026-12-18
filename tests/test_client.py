@@ -99,7 +99,10 @@ def test_session_and_user_agent():
     with PxWebClient("scb", session=session) as client:
         assert client._session is session
         client.config()
-    assert "pxweb-client/0.1.0" in responses.calls[0].request.headers["User-Agent"]
+    assert (
+        f"pxweb-api-client/{pxweb.__version__}"
+        in responses.calls[0].request.headers["User-Agent"]
+    )
 
 
 # -- v2: Statistics Sweden ----------------------------------------------------
@@ -684,7 +687,7 @@ def test_user_agent_replaces_a_sessions_own():
         client.config()
         expected = client.user_agent
     assert responses.calls[0].request.headers["User-Agent"] == expected
-    assert f"pxweb-client/{pxweb.__version__}" in expected
+    assert f"pxweb-api-client/{pxweb.__version__}" in expected
     assert session.headers["User-Agent"] == "caller-agent/1.0"
 
 

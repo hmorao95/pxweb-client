@@ -81,7 +81,7 @@ others if one period is still too big. The pieces are joined into one frame.
 Rows are sorted by the dimensions, then `date`. `wide=True` gives `date`,
 `period` and one column per series, named by its labels joined with ` | `
 (by its codes if two series share labels). `as_polars=True` returns a
-`polars.DataFrame` (install `pxweb-client[polars]`).
+`polars.DataFrame` (install `pxweb-api-client[polars]`).
 
 `parse_jsonstat2`, `to_tidy`, `to_wide` and `period_date` are public too, for
 JSON-stat 2.0 you fetched yourself.

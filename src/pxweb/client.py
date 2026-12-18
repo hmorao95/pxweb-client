@@ -66,7 +66,7 @@ if TYPE_CHECKING:
     from pxweb.selection import SelectionValue, TableMeta  # For selection type hints
 
 #: The distribution name, for the User-Agent and the polars install hint.
-DIST = "pxweb-client"
+DIST = "pxweb-api-client"
 
 #: Seconds before a request times out.
 DEFAULT_TIMEOUT = 60.0
@@ -263,7 +263,7 @@ class PxWebClient(BaseClient):
         This method returns the User-Agent, naming the package's ``__version__``.
 
         Returns:
-            wrapkit's browser-like User-Agent for ``pxweb-client``.
+            wrapkit's browser-like User-Agent for ``pxweb-api-client``.
         """
         # Imported here, not at the top: the package imports this module first.
         from pxweb import __version__  # For the version in the User-Agent

@@ -26,7 +26,7 @@ from pxweb.selection import TableMeta, Variable  # For re-exporting the metadata
 
 # Keep in sync with [project.version] in pyproject.toml and CITATION.cff (the
 # client reads it for the User-Agent).
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = [
     "PRESETS",

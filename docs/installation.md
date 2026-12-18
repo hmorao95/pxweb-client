@@ -3,10 +3,13 @@
 Requires Python 3.12 or newer.
 
 ```bash
-uv add pxweb-client
+uv add pxweb-api-client
 # or
-pip install pxweb-client
+pip install pxweb-api-client
 ```
+
+The package is published on PyPI as `pxweb-api-client`. The PyPI package
+named `pxweb-client` is a different project.
 
 To work on the package itself:
 
@@ -22,7 +25,7 @@ uv run pxweb presets
 `as_polars=True` needs [polars](https://pola.rs/):
 
 ```bash
-pip install "pxweb-client[polars]"
+pip install "pxweb-api-client[polars]"
 ```
 
 `pyarrow` (Parquet export) is a regular dependency; Excel export uses

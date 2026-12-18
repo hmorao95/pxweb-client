@@ -1,6 +1,6 @@
 name: Publish
 
-# Publishes to PyPI as pxweb-client when a GitHub release is published. Only a
+# Publishes to PyPI as pxweb-api-client when a GitHub release is published. Only a
 # published release publishes, from its tag: there is no manual trigger, which
 # could run from any branch and skip the version check. Uses PyPI Trusted
 # Publishing (OIDC), so no token is stored; the Trusted Publisher and the
