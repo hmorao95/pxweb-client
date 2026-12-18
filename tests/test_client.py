@@ -644,6 +644,30 @@ def test_timeouts_are_retried(scb):
 
 
 @responses.activate
+def test_connect_timeouts_are_retried(scb):
+    """A connect timeout (a ConnectionError and a Timeout) is retried."""
+    responses.add(
+        responses.GET, f"{SCB}/config", body=requests.ConnectTimeout("no answer")
+    )
+    add_json("GET", f"{SCB}/config", "scb_config")
+    assert scb.config()["apiVersion"] == "2.3.2"
+    assert len(responses.calls) == 2
+
+
+@responses.activate
+def test_ssl_errors_are_not_retried_whatever_the_subclass(scb):
+    """Any SSLError is raised at once, though it is a ConnectionError too."""
+
+    class _HandshakeError(requests.exceptions.SSLError):
+        """An SSL error of a kind the retry rules do not name."""
+
+    responses.add(responses.GET, f"{SCB}/config", body=_HandshakeError("reset"))
+    with pytest.raises(requests.exceptions.SSLError):
+        scb.config()
+    assert len(responses.calls) == 1
+
+
+@responses.activate
 def test_user_agent_replaces_a_sessions_own():
     """The client's User-Agent is sent even through a session with its own."""
     add_json("GET", f"{SCB}/config", "scb_config")

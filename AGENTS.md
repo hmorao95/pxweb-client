@@ -42,7 +42,7 @@ Layout:
 - `docs/`: Sphinx site. `examples/`: a runnable example (calls the services).
 
 Shared plumbing comes from [`wrapkit`](https://github.com/hmorao95/wrapkit),
-from PyPI (`wrapkit>=0.8,<0.9`): the package logger and CLI logging, the CLI
+from PyPI (`wrapkit>=0.9,<0.10`): the package logger and CLI logging, the CLI
 runner and `set_parse_fns`, `RetryPolicy` and `RateLimit`, the tidy frame
 (`tidy_frame`, `empty_tidy`), polars conversion and `write_frame`.
 `PxWebClient` subclasses `wrapkit.client.BaseClient`, which owns the session
@@ -51,8 +51,9 @@ included: `force_user_agent`), the timeout, the throttle and the retries,
 for GET and POST alike. The client keeps its own behaviour through
 BaseClient's hooks: `rate_limit` is the preset's, set per instance before
 `super().__init__`; `_throttle_key` shares one budget per host and port;
-`RETRY_POLICY.transport_errors` retries dropped connections and timeouts but
-not an SSL error or a broken chunked answer; `_on_retry` words the retry
+`RETRY_POLICY.transport_errors` retries dropped connections and timeouts,
+and its `transport_exclude` keeps an SSL error (a `ConnectionError` too) out,
+as it does a broken chunked answer; `_on_retry` words the retry
 warning; `_on_give_up` stays silent when a `Retry-After` is too long;
 `_announce` logs nothing (wrapkit's answer line already names the method, URL,
 status and time); `_check` maps web pages and error answers to the package's
