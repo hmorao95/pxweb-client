@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Require wrapkit 0.9 (`wrapkit>=0.9,<0.10`).
 - Require wrapkit 0.8 (`wrapkit>=0.8,<0.9`).
 - `PxWebClient` is built on wrapkit's `BaseClient` (`wrapkit.client`),
   which now provides the session handling (`close`, `with`), the
@@ -22,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   differences: the client gains a `session` property and `retries` and
   `connect_timeout` attributes, and a transport error is re-raised as a
   copy of the same type without its chained cause.
+- The rule that retries dropped connections and timeouts but never an SSL
+  error is now stated with wrapkit 0.9's `RetryPolicy.transport_exclude`
+  instead of a private class whose `isinstance` check left SSL errors out.
+  What is retried is unchanged.
 - Require wrapkit 0.7 (`wrapkit>=0.7,<0.8`).
 - Require wrapkit 0.6 (`wrapkit>=0.6,<0.7`), whose `write_frame`
   refuses Excel output to a `.xls` name instead of writing an `.xlsx`

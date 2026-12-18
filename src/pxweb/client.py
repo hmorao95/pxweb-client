@@ -63,39 +63,15 @@ DEFAULT_SEARCH_LIMIT = 100
 _PAGE_SIZE = 1000
 
 
-class _RetriedErrorType(type):
-    """Metaclass of :class:`_RetriedError`, whose ``isinstance`` it decides."""
-
-    def __instancecheck__(cls, instance: object) -> bool:
-        """Tell whether a transport error is worth another try.
-
-        Args:
-            instance: The error a request raised.
-
-        Returns:
-            True for a dropped connection or a timeout, False for any SSL
-            error: an ``SSLError`` (a failed certificate check, say) is a
-            ``ConnectionError`` too, but retrying cannot heal it.
-        """
-        return isinstance(
-            instance, (requests.ConnectionError, requests.Timeout)
-        ) and not isinstance(instance, requests.exceptions.SSLError)
-
-
-class _RetriedError(requests.RequestException, metaclass=_RetriedErrorType):
-    """The transport errors that are retried; never raised itself.
-
-    ``RetryPolicy.transport_errors`` takes classes, and no tuple of classes
-    can name "connection errors except SSL errors"; ``isinstance`` against
-    this class does.
-    """
-
-
 # Retries for 429, 5xx, dropped connections and timeouts; a numeric
 # Retry-After is waited in full up to two minutes. Every attempt waits on the
 # throttle. A broken chunked answer (ChunkedEncodingError) and any SSL error
-# are raised at once.
-RETRY_POLICY = RetryPolicy(transport_errors=(_RetriedError,))
+# are raised at once: an SSLError (a failed certificate check, say) is a
+# ConnectionError too, but retrying cannot heal it.
+RETRY_POLICY = RetryPolicy(
+    transport_errors=(requests.ConnectionError, requests.Timeout),
+    transport_exclude=(requests.exceptions.SSLError,),
+)
 
 # Words of a bot-challenge or block page.
 _CHALLENGE_WORDS = ("captcha", "challenge", "cloudflare", "cf-ray", "are you a robot")
