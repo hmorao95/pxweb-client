@@ -12,15 +12,15 @@ cell cap.
 from __future__ import annotations
 
 import json
-import time
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, overload
+from typing import TYPE_CHECKING, Any, Literal, overload, override
 from urllib.parse import quote, urlsplit
 
 import pandas as pd
 import requests
+from wrapkit.client import BaseClient
 from wrapkit.frames import as_polars as _to_polars
-from wrapkit.http import RetryPolicy, Throttle, user_agent
+from wrapkit.http import RetryPolicy, user_agent
 from wrapkit.io import write_frame
 from wrapkit.log import package_logger
 
@@ -43,9 +43,9 @@ from pxweb.selection import (
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
-    from typing import Self
 
     import polars as pl
+    from wrapkit.http import GiveUpEvent, RateLimit, RetryEvent
 
     from pxweb.presets import ApiVersion, Preset
     from pxweb.selection import SelectionValue, TableMeta
@@ -62,13 +62,40 @@ DEFAULT_SEARCH_LIMIT = 100
 # Page size for v2 catalogue listings: big pages, few requests.
 _PAGE_SIZE = 1000
 
-# Retries for 429, 5xx and dropped connections; a numeric Retry-After is
-# waited in full up to two minutes. Every attempt waits on the throttle.
-RETRY_POLICY = RetryPolicy()
 
-# Transport errors worth another try. An SSLError (a failed certificate check)
-# is a ConnectionError too, but retrying cannot heal it.
-_RETRY_ERRORS = (requests.ConnectionError, requests.Timeout)
+class _RetriedErrorType(type):
+    """Metaclass of :class:`_RetriedError`, whose ``isinstance`` it decides."""
+
+    def __instancecheck__(cls, instance: object) -> bool:
+        """Tell whether a transport error is worth another try.
+
+        Args:
+            instance: The error a request raised.
+
+        Returns:
+            True for a dropped connection or a timeout, False for any SSL
+            error: an ``SSLError`` (a failed certificate check, say) is a
+            ``ConnectionError`` too, but retrying cannot heal it.
+        """
+        return isinstance(
+            instance, (requests.ConnectionError, requests.Timeout)
+        ) and not isinstance(instance, requests.exceptions.SSLError)
+
+
+class _RetriedError(requests.RequestException, metaclass=_RetriedErrorType):
+    """The transport errors that are retried; never raised itself.
+
+    ``RetryPolicy.transport_errors`` takes classes, and no tuple of classes
+    can name "connection errors except SSL errors"; ``isinstance`` against
+    this class does.
+    """
+
+
+# Retries for 429, 5xx, dropped connections and timeouts; a numeric
+# Retry-After is waited in full up to two minutes. Every attempt waits on the
+# throttle. A broken chunked answer (ChunkedEncodingError) and any SSL error
+# are raised at once.
+RETRY_POLICY = RetryPolicy(transport_errors=(_RetriedError,))
 
 # Words of a bot-challenge or block page.
 _CHALLENGE_WORDS = ("captcha", "challenge", "cloudflare", "cf-ray", "are you a robot")
@@ -92,6 +119,19 @@ def _api_from_url(url: str) -> ApiVersion:
     """
     segments = [s.lower() for s in urlsplit(url).path.split("/") if s]
     return "v2" if "v2" in segments else "v1"
+
+
+def _label_url(label: str) -> str:
+    """Return the URL of a request label.
+
+    Args:
+        label: ``"<METHOD> <URL>"``, as :meth:`PxWebClient._json` names a
+            request.
+
+    Returns:
+        The URL.
+    """
+    return label.partition(" ")[2]
 
 
 def list_presets() -> pd.DataFrame:
@@ -120,8 +160,11 @@ def list_presets() -> pd.DataFrame:
     )
 
 
-class PxWebClient:
+class PxWebClient(BaseClient):
     """A typed client for one PxWeb service.
+
+    The session, User-Agent, timeout, throttle and retries come from
+    :class:`wrapkit.client.BaseClient`.
 
     Example:
         >>> with PxWebClient("scb") as scb:
@@ -132,6 +175,20 @@ class PxWebClient:
 
         PxWebClient(base_url="https://pxdata.stat.fi/PxWeb/api/v1", database="StatFin")
     """
+
+    distribution = DIST
+    project_url = "https://github.com/hmorao95/pxweb-client"
+    default_timeout = DEFAULT_TIMEOUT
+    retry_policy = RETRY_POLICY
+    logger = _log
+    error_class = PxWebError
+    # The client's User-Agent is sent on every request, through a caller's
+    # session too.
+    force_user_agent = True
+    # The limit the throttle keeps to: the preset's, set per instance in
+    # __init__, or DEFAULT_RATE_LIMIT for another service. Never None here,
+    # unlike on BaseClient, so the attribute keeps its type.
+    rate_limit: RateLimit = DEFAULT_RATE_LIMIT  # ty: ignore[incompatible-mutable-override] - every PxWebClient has a limit
 
     def __init__(  # ruff: ignore[too-many-parameters] - keyword-only configuration
         self,
@@ -171,9 +228,6 @@ class PxWebClient:
             ValueError: If the preset, the API version or ``max_cells`` is not
                 valid.
         """
-        # Imported here, not at the top: the package imports this module first.
-        from pxweb import __version__
-
         chosen: Preset | None = None
         if base_url is None:
             if preset is None:
@@ -192,130 +246,129 @@ class PxWebClient:
             msg = f"max_cells must be positive, got {max_cells}."
             raise ValueError(msg)
         self.preset = chosen
-        self.base_url = root
         self.api: ApiVersion = "v2" if version == "v2" else "v1"
         self.database = database or (chosen.database if chosen else None)
         self.lang = str(lang or (chosen.default_lang if chosen else "en")).lower()
-        self.timeout = timeout
         self._max_cells = max_cells
-        self._session = session or requests.Session()
-        self._owns_session = session is None
-        self.user_agent = user_agent(
-            DIST, __version__, "https://github.com/hmorao95/pxweb-client"
-        )
         self.rate_limit = chosen.rate_limit if chosen else DEFAULT_RATE_LIMIT
-        self._throttle = Throttle(
-            requests_per_second,
-            _log,
-            limit=self.rate_limit,
-            key=urlsplit(root).netloc or root,
+        super().__init__(
+            base_url=root,
+            timeout=timeout,
+            session=session,
+            requests_per_second=requests_per_second,
         )
         self._config: dict[str, Any] | None = None
 
-    def __repr__(self) -> str:
-        """Return a short description of the service.
+    # -- BaseClient hooks ----------------------------------------------------
+
+    @override
+    def _user_agent(self) -> str:
+        """Return the User-Agent, naming the package's ``__version__``.
 
         Returns:
-            For example ``PxWebClient(api='v2', base_url='https://...', lang='en')``.
+            wrapkit's browser-like User-Agent for ``pxweb-client``.
         """
-        db = f", database={self.database!r}" if self.database else ""
-        return (
-            f"PxWebClient(api={self.api!r}, base_url={self.base_url!r}{db}, "
-            f"lang={self.lang!r})"
-        )
+        # Imported here, not at the top: the package imports this module first.
+        from pxweb import __version__
 
-    def __enter__(self) -> Self:
-        """Return ``self`` for use in a ``with`` block."""
-        return self
+        return user_agent(DIST, __version__, self.project_url)
 
-    def __exit__(self, *_exc: object) -> None:
-        """Close the session on leaving a ``with`` block."""
-        self.close()
+    @override
+    def _repr_fields(self) -> dict[str, object]:
+        """Return what ``repr`` shows: the API version, URL, database and language.
 
-    def close(self) -> None:
-        """Close the HTTP session if this client created it."""
-        if self._owns_session:
-            self._session.close()
+        Returns:
+            ``api``, ``base_url``, ``database`` (when set) and ``lang``, for
+            example ``PxWebClient(api='v2', base_url='https://...', lang='en')``.
+        """
+        fields: dict[str, object] = {"api": self.api, "base_url": self.base_url}
+        if self.database:
+            fields["database"] = self.database
+        fields["lang"] = self.lang
+        return fields
 
-    # -- HTTP --------------------------------------------------------------
+    @override
+    def _throttle_key(self) -> str:
+        """Return the key the throttle shares its history under.
 
-    def _send(
+        Returns:
+            The base URL's network location (host and port), so every client
+            of one service shares one budget; the whole base URL when it has
+            none.
+        """
+        return urlsplit(self.base_url).netloc or self.base_url
+
+    @override
+    def _announce(
         self,
         method: str,
-        url: str,
-        *,
-        params: Sequence[tuple[str, str]] = (),
-        body: Mapping[str, Any] | None = None,
-    ) -> requests.Response:
-        """Send one request, retrying transient failures.
+        label: str,
+        pairs: list[tuple[str, Any]],
+        body: object = None,
+    ) -> None:
+        """Log nothing before a request.
 
-        wrapkit's ``get_with_retries`` only GETs, and v1 data needs a POST,
-        so this loop applies the same :data:`RETRY_POLICY` and throttle to
-        both.
+        Each answer is logged at DEBUG instead, with the method, URL, status
+        and time (wrapkit's ``HTTP <status> for <METHOD> <URL> in <s>s``).
 
         Args:
-            method: ``"GET"`` or ``"POST"``.
-            url: The URL.
-            params: Query parameters.
-            body: A JSON body (POST).
+            method: The HTTP method.
+            label: The request's name.
+            pairs: Its query parameters.
+            body: Its JSON body.
+        """
+        del method, label, pairs, body
 
-        Returns:
-            The final answer, whatever its status.
+    @override
+    def _on_retry(self, event: RetryEvent) -> None:
+        """Log a retry at WARNING, before its wait.
+
+        Args:
+            event: The retry: ``<reason> for <URL>; retrying in <wait>s
+                (attempt <n> of <total>)``.
+        """
+        self.logger.warning(
+            "%s for %s; retrying in %.1fs (attempt %d of %d)",
+            event.reason,
+            _label_url(event.label),
+            event.wait,
+            event.attempt,
+            event.attempts,
+        )
+
+    @override
+    def _on_give_up(self, event: GiveUpEvent) -> None:
+        """Return the answer without a warning when its Retry-After is too long.
+
+        The answer then goes to :meth:`_check`, which raises
+        :class:`~pxweb.exceptions.PxWebHTTPError` for it.
+
+        Args:
+            event: The server's wait and the policy's limit.
+        """
+        del event
+
+    @override
+    def _check(self, resp: requests.Response, label: str) -> None:
+        """Refuse a web page or an error answer, with the package's errors.
+
+        Args:
+            resp: The answer.
+            label: ``"<METHOD> <URL>"``.
 
         Raises:
-            requests.RequestException: A transport error, once the retries
-                are used up or at once when it cannot heal.
-        """
-        attempts = RETRY_POLICY.max_retries + 1
-        attempt = 1
-        while True:
-            self._throttle.wait()
-            started = time.monotonic()
-            try:
-                resp = self._session.request(
-                    method,
-                    url,
-                    params=list(params),
-                    json=body,
-                    headers={"User-Agent": self.user_agent},
-                    timeout=self.timeout,
-                )
-            except requests.RequestException as exc:
-                if (
-                    attempt >= attempts
-                    or not isinstance(exc, _RETRY_ERRORS)
-                    or isinstance(exc, requests.exceptions.SSLError)
-                ):
-                    raise
-                reason = type(exc).__name__
-                wait = RETRY_POLICY.wait(attempt)
-            else:
-                _log.debug(
-                    "HTTP %s for %s %s in %.2fs",
-                    resp.status_code,
-                    method,
-                    url,
-                    time.monotonic() - started,
-                )
-                retry_after = resp.headers.get("Retry-After")
-                if (
-                    attempt >= attempts
-                    or resp.status_code not in RETRY_POLICY.statuses
-                    or RETRY_POLICY.gives_up(resp.status_code, retry_after)
-                ):
-                    return resp
-                reason = f"HTTP {resp.status_code}"
-                wait = RETRY_POLICY.wait(attempt, resp.status_code, retry_after)
-            attempt += 1
-            _log.warning(
-                "%s for %s; retrying in %.1fs (attempt %d of %d)",
-                reason,
-                url,
-                wait,
-                attempt,
-                attempts,
-            )
-            time.sleep(wait)
+            BotChallengeError: If the service answers with a web page.
+            PxWebHTTPError: If the service answers with an error status.
+        """  # ruff: ignore[extraneous-docstring-exception] - PxWebHTTPError is built by _http_error
+        url = _label_url(label)
+        text = _text(resp)
+        if _is_challenge(resp, text):
+            raise BotChallengeError(resp.url or url, resp.status_code)
+        if not resp.ok:
+            error = _http_error(resp, text, url)
+            raise error
+
+    # -- HTTP --------------------------------------------------------------
 
     def _json(
         self,
@@ -340,16 +393,12 @@ class PxWebClient:
             BotChallengeError: If the service answers with a web page.
             PxWebHTTPError: If the service answers with an error status.
             PxWebError: If a success answer is not JSON.
-        """  # ruff: ignore[extraneous-docstring-exception] - PxWebHTTPError is built by _http_error
-        resp = self._send(method, url, params=params, body=body)
-        text = resp.content.decode("utf-8-sig", errors="replace")
-        if _is_challenge(resp, text):
-            raise BotChallengeError(resp.url or url, resp.status_code)
-        if not resp.ok:
-            error = _http_error(resp, text, url)
-            raise error
+        """  # ruff: ignore[extraneous-docstring-exception] - raised by _check
+        resp = self._send(
+            method, url, params=list(params), json=body, label=f"{method} {url}"
+        )
         try:
-            return json.loads(text)
+            return json.loads(_text(resp))
         except ValueError as exc:
             msg = f"{resp.url or url} answered with a body that is not JSON."
             raise PxWebError(msg) from exc
@@ -840,6 +889,18 @@ def _listing(rows: list[dict[str, Any]]) -> pd.DataFrame:
         frame[col] = frame[col].astype("string")
     frame["updated"] = pd.to_datetime(frame["updated"], utc=True, errors="coerce")
     return frame
+
+
+def _text(resp: requests.Response) -> str:
+    """Decode an answer's body as UTF-8, without a byte-order mark.
+
+    Args:
+        resp: The answer.
+
+    Returns:
+        The text; bytes that are not UTF-8 become U+FFFD.
+    """
+    return resp.content.decode("utf-8-sig", errors="replace")
 
 
 def _is_challenge(resp: requests.Response, text: str) -> bool:

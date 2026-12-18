@@ -22,8 +22,9 @@ offices. Point Norway-only users to `ssb-api-client`.
 Layout:
 
 - `src/pxweb/`: the package.
-  - `client.py`: `PxWebClient` (HTTP, retries, throttle, URLs for both
-    versions, browse/search/metadata/data) and `list_presets`.
+  - `client.py`: `PxWebClient` (built on `wrapkit.client.BaseClient`; URLs
+    for both versions, error mapping, browse/search/metadata/data) and
+    `list_presets`.
   - `presets.py`: `Preset`, `PRESETS`, `ALIASES`, `get_preset`, with each
     office's limits and licence and their sources.
   - `selection.py`: `Variable`, `TableMeta` (from v1 or v2 metadata),
@@ -35,19 +36,28 @@ Layout:
     switches redirected stdout/stderr to UTF-8 on Windows).
   - `__main__.py`: only calls `pxweb.cli.cli`, so `python -m pxweb` works.
   - `__init__.py`: re-exports the public API and defines `__version__` (the
-    client imports it inside `PxWebClient.__init__` for the User-Agent).
+    client imports it inside `PxWebClient._user_agent` for the User-Agent).
 - `tests/`: network-free pytest suite; `tests/fixtures/` holds trimmed real
   answers (see its `NOTICE.md`); `tests/test_live.py` is marked `live`.
 - `docs/`: Sphinx site. `examples/`: a runnable example (calls the services).
 
 Shared plumbing comes from [`wrapkit`](https://github.com/hmorao95/wrapkit),
 from PyPI (`wrapkit>=0.8,<0.9`): the package logger and CLI logging, the CLI
-runner and `set_parse_fns`, `RetryPolicy`, `RateLimit` and `Throttle`, the
-User-Agent, the tidy frame (`tidy_frame`, `empty_tidy`), polars conversion
-and `write_frame`. wrapkit's `get_with_retries` only GETs and v1 data needs a
-POST, so `PxWebClient._send` runs the same policy and throttle for both
-methods (and, like wrapkit, does not retry a failed certificate check).
-`wrapkit.sdmx` is not used: PxWeb is not SDMX.
+runner and `set_parse_fns`, `RetryPolicy` and `RateLimit`, the tidy frame
+(`tidy_frame`, `empty_tidy`), polars conversion and `write_frame`.
+`PxWebClient` subclasses `wrapkit.client.BaseClient`, which owns the session
+(`close`, `with`), the User-Agent (sent on every request, a caller's session
+included: `force_user_agent`), the timeout, the throttle and the retries,
+for GET and POST alike. The client keeps its own behaviour through
+BaseClient's hooks: `rate_limit` is the preset's, set per instance before
+`super().__init__`; `_throttle_key` shares one budget per host and port;
+`RETRY_POLICY.transport_errors` retries dropped connections and timeouts but
+not an SSL error or a broken chunked answer; `_on_retry` words the retry
+warning; `_on_give_up` stays silent when a `Retry-After` is too long;
+`_announce` logs nothing (wrapkit's answer line already names the method, URL,
+status and time); `_check` maps web pages and error answers to the package's
+errors; `_repr_fields` keeps the `repr`; `_user_agent` names
+`pxweb.__version__`. `wrapkit.sdmx` is not used: PxWeb is not SDMX.
 
 ## Setup
 
@@ -182,8 +192,10 @@ Keep live exploration small: a few requests, one at a time.
   refusal is `PxWebHTTPError`; a web page instead of JSON is
   `BotChallengeError` (never try to get past one); a selection the metadata
   rules out is a `ValueError` before any data request.
-- **HTTP**: every request goes through `PxWebClient._send` (throttle, retries)
-  and `_json` (challenge check, error mapping, decoding).
+- **HTTP**: every request goes through `PxWebClient._json`, which sends it
+  with BaseClient's `_send` (throttle, retries, `_check`: challenge check
+  and error mapping) under the label `"<METHOD> <URL>"`, then decodes the
+  JSON.
 - **Selections** are expanded locally (`selection.expand`), so the cell count
   is exact and `chunk` can split along the time variable first.
 - **No cache**: the client stores no answers. Files are written only when the
