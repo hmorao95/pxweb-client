@@ -11,21 +11,20 @@ from __future__ import annotations
 import copy
 import json
 import logging
-import time
 from pathlib import Path
-from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
 import pytest
 import responses
-import wrapkit.http
 
-import pxweb.client
 from pxweb import PxWebClient
 from pxweb.cli import _CLI_HANDLER_FLAG
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+
+# wrapkit's fixtures: fresh throttle histories and recorded sleeps.
+pytest_plugins = ["wrapkit.testing"]
 
 #: The API roots the mocked routes are registered under.
 SCB = "https://statistikdatabasen.scb.se/api/v2"
@@ -127,19 +126,13 @@ def _reset_package_logger() -> Iterator[None]:
 
 
 @pytest.fixture(autouse=True)
-def sleeps(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+def sleeps(wrapkit_fresh_throttles: None, wrapkit_sleeps: list[float]) -> list[float]:
     """Record the throttle's and the retry loop's sleeps instead of sleeping.
 
-    The throttle's history is shared per host, so it is cleared too.
+    The throttle's history is shared per host, so every test starts with a
+    fresh one; the clock only moves by the recorded sleeps.
 
     Returns:
         The seconds each sleep asked for, in order.
     """
-    recorded: list[float] = []
-    fake_time = SimpleNamespace(
-        sleep=recorded.append, monotonic=time.monotonic, time=time.time
-    )
-    monkeypatch.setattr(wrapkit.http, "time", fake_time)
-    monkeypatch.setattr(pxweb.client, "time", fake_time)
-    monkeypatch.setattr(wrapkit.http, "_SHARED", {})
-    return recorded
+    return wrapkit_sleeps

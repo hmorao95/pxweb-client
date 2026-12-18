@@ -10,7 +10,9 @@ import requests
 import responses
 from responses import matchers
 from wrapkit.http import RateLimitError
+from wrapkit.testing import FakeSession
 
+import pxweb
 from pxweb import (
     BotChallengeError,
     PxWebClient,
@@ -569,3 +571,109 @@ def test_requests_are_throttled(scb, sleeps):
     scb.config()
     assert sleeps
     assert max(sleeps) <= 1.0
+
+
+@responses.activate
+def test_retry_warning_names_the_url(scb, caplog):
+    """A retry is logged at WARNING in the client's words, before its wait."""
+    responses.add(responses.GET, f"{SCB}/config", status=502)
+    add_json("GET", f"{SCB}/config", "scb_config")
+    with caplog.at_level(logging.WARNING, logger="pxweb"):
+        scb.config()
+    assert [r.getMessage() for r in caplog.records] == [
+        f"HTTP 502 for {SCB}/config; retrying in 1.0s (attempt 2 of 5)"
+    ]
+
+
+@responses.activate
+def test_connection_retry_warning_names_the_error(scb, caplog):
+    """A retried transport error is named by its class."""
+    responses.add(
+        responses.GET, f"{SCB}/config", body=requests.ConnectionError("reset")
+    )
+    add_json("GET", f"{SCB}/config", "scb_config")
+    with caplog.at_level(logging.WARNING, logger="pxweb"):
+        scb.config()
+    assert caplog.records[0].getMessage() == (
+        f"ConnectionError for {SCB}/config; retrying in 1.0s (attempt 2 of 5)"
+    )
+
+
+@responses.activate
+def test_long_retry_after_is_not_logged(scb, caplog):
+    """A Retry-After over the cap ends the retries without a warning."""
+    responses.add(
+        responses.GET, f"{SCB}/config", status=429, headers={"Retry-After": "9999"}
+    )
+    with caplog.at_level(logging.DEBUG, logger="pxweb"), pytest.raises(PxWebHTTPError):
+        scb.config()
+    assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
+
+
+@responses.activate
+def test_each_answer_is_logged_with_method_and_url(statfin, caplog):
+    """Each answer is one DEBUG line: status, method, URL and time."""
+    add_json("POST", STATFIN_TABLE, {"value": []})
+    with caplog.at_level(logging.DEBUG, logger="pxweb"):
+        statfin._json("POST", STATFIN_TABLE, body={"query": []})
+    messages = [r.getMessage() for r in caplog.records]
+    assert len(messages) == 1
+    assert messages[0].startswith(f"HTTP 200 for POST {STATFIN_TABLE} in ")
+
+
+@responses.activate
+def test_broken_chunked_answers_are_not_retried(scb):
+    """A ChunkedEncodingError is raised at once, as before."""
+    responses.add(
+        responses.GET,
+        f"{SCB}/config",
+        body=requests.exceptions.ChunkedEncodingError("broken"),
+    )
+    with pytest.raises(requests.exceptions.ChunkedEncodingError):
+        scb.config()
+    assert len(responses.calls) == 1
+
+
+@responses.activate
+def test_timeouts_are_retried(scb):
+    """A timeout is retried like a dropped connection."""
+    responses.add(responses.GET, f"{SCB}/config", body=requests.ReadTimeout("slow"))
+    add_json("GET", f"{SCB}/config", "scb_config")
+    assert scb.config()["apiVersion"] == "2.3.2"
+    assert len(responses.calls) == 2
+
+
+@responses.activate
+def test_user_agent_replaces_a_sessions_own():
+    """The client's User-Agent is sent even through a session with its own."""
+    add_json("GET", f"{SCB}/config", "scb_config")
+    session = requests.Session()
+    session.headers["User-Agent"] = "caller-agent/1.0"
+    with PxWebClient("scb", session=session) as client:
+        client.config()
+        expected = client.user_agent
+    assert responses.calls[0].request.headers["User-Agent"] == expected
+    assert f"pxweb-client/{pxweb.__version__}" in expected
+    assert session.headers["User-Agent"] == "caller-agent/1.0"
+
+
+def test_repr_shows_the_service():
+    """``repr`` names the API version, the URL, the database and the language."""
+    client = PxWebClient("statfin", lang="sv")
+    assert repr(client) == (
+        f"PxWebClient(api='v1', base_url='{STATFIN}', database='StatFin', lang='sv')"
+    )
+
+
+def test_throttle_is_shared_per_host_and_port():
+    """The throttle's key is the base URL's host and port."""
+    client = PxWebClient(base_url="https://PX.example.org:8443/api/v1")
+    assert client._throttle_key() == "PX.example.org:8443"
+    assert PxWebClient(base_url="/api/v1")._throttle_key() == "/api/v1"
+
+
+def test_caller_session_is_left_open():
+    """close() leaves a caller's session open."""
+    session = FakeSession()
+    PxWebClient("scb", session=session).close()
+    assert not session.closed

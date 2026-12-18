@@ -10,6 +10,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Require wrapkit 0.8 (`wrapkit>=0.8,<0.9`).
+- `PxWebClient` is built on wrapkit's `BaseClient` (`wrapkit.client`),
+  which now provides the session handling (`close`, `with`), the
+  User-Agent, the timeout, the throttle and the retries; the hand-written
+  retry loop is gone. The constructor, methods, return values, exceptions
+  and their messages, `repr`, the rate limit, the log lines and the CLI are
+  unchanged: the client still retries dropped connections and timeouts but
+  not SSL errors or broken chunked answers, logs a retry as
+  `HTTP 503 for <URL>; retrying in 1.0s (attempt 2 of 5)`, and logs each
+  answer at `DEBUG` with its method, URL, status and time. Small
+  differences: the client gains a `session` property and `retries` and
+  `connect_timeout` attributes, and a transport error is re-raised as a
+  copy of the same type without its chained cause.
 - Require wrapkit 0.7 (`wrapkit>=0.7,<0.8`).
 - Require wrapkit 0.6 (`wrapkit>=0.6,<0.7`), whose `write_frame`
   refuses Excel output to a `.xls` name instead of writing an `.xlsx`
