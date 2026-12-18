@@ -1,4 +1,5 @@
-"""Presets for the Nordic statistics offices that publish through PxWeb.
+"""
+This module holds presets for the Nordic statistics offices that publish through PxWeb.
 
 Each :class:`Preset` names a service's API root, its PxWeb API version, its
 default database (version 1 only), its languages, the request limit and the
@@ -6,12 +7,12 @@ cell cap this client keeps to, and the data licence with its credit line.
 The figures were read on 2026-12-11; the sources are given in each preset.
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-from dataclasses import dataclass
-from typing import Literal
+from dataclasses import dataclass  # For the frozen Preset record
+from typing import Literal  # For the API version type
 
-from wrapkit.http import RateLimit
+from wrapkit.http import RateLimit  # For each office's request limit
 
 #: The two PxWeb API versions: ``v1`` (``.../api/v1/{lang}/{db}/...``, data by
 #: POST) and ``v2`` (PxWebApi 2.0, ``.../api/v2/tables/{id}/...``).
@@ -34,7 +35,8 @@ DEFAULT_MAX_CELLS = 100_000
 
 @dataclass(frozen=True)
 class Preset:
-    """One statistics office's PxWeb service.
+    """
+    This class describes one statistics office's PxWeb service.
 
     Attributes:
         name: The preset's key, such as ``"scb"``.
@@ -226,7 +228,8 @@ ALIASES: dict[str, str] = {
 
 
 def get_preset(name: str) -> Preset:
-    """Return a preset by its key or an alias (case-insensitive).
+    """
+    This function returns a preset by its key or an alias (case-insensitive).
 
     Args:
         name: A key of :data:`PRESETS` or :data:`ALIASES`.

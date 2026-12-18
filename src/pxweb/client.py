@@ -1,4 +1,5 @@
-"""HTTP client for PxWeb statistical databases, API versions 1 and 2.
+"""
+This module is the HTTP client for PxWeb statistical databases, API versions 1 and 2.
 
 The public entry point is :class:`PxWebClient`. It speaks PxWebApi 2.0
 (``/tables``, ``/tables/{id}/metadata``, ``/tables/{id}/data``) where a
@@ -9,46 +10,60 @@ data as tidy or wide DataFrames, split into chunks that fit the service's
 cell cap.
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import json
-from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, overload, override
-from urllib.parse import quote, urlsplit
+import json  # For decoding the answers
+from pathlib import Path  # For the output file path
+from typing import (
+    TYPE_CHECKING,  # For imports needed only by the type checker
+    Any,  # For the JSON values
+    Literal,  # For the as_polars overload flags
+    overload,  # For the pandas or polars return overloads
+    override,  # For marking the BaseClient hooks
+)
+from urllib.parse import quote, urlsplit  # For URL path quoting and the host
 
-import pandas as pd
-import requests
-from wrapkit.client import BaseClient
-from wrapkit.frames import as_polars as _to_polars
-from wrapkit.http import RetryPolicy, user_agent
-from wrapkit.io import write_frame
-from wrapkit.log import package_logger
+import pandas as pd  # For the listing and data frames
+import requests  # For the transport errors that are retried
+from wrapkit.client import BaseClient  # For the shared HTTP client base
+from wrapkit.frames import as_polars as _to_polars  # For converting results to polars
+from wrapkit.http import RetryPolicy, user_agent  # For the retry rules and User-Agent
+from wrapkit.io import write_frame  # For writing data to files
+from wrapkit.log import package_logger  # For the package logger
 
-from pxweb.exceptions import BotChallengeError, PxWebError, PxWebHTTPError
-from pxweb.jsonstat import parse_jsonstat2, to_tidy, to_wide
+from pxweb.exceptions import (
+    BotChallengeError,  # For refusing a web page answer
+    PxWebError,  # For the package's base error
+    PxWebHTTPError,  # For refused requests
+)
+from pxweb.jsonstat import parse_jsonstat2, to_tidy, to_wide  # For the data shapes
 from pxweb.presets import (
-    API_VERSIONS,
-    DEFAULT_MAX_CELLS,
-    DEFAULT_RATE_LIMIT,
-    PRESETS,
-    get_preset,
+    API_VERSIONS,  # For checking the api argument
+    DEFAULT_MAX_CELLS,  # For the fallback cell cap
+    DEFAULT_RATE_LIMIT,  # For the limit of a service without a preset
+    PRESETS,  # For the preset table
+    get_preset,  # For looking up a preset
 )
 from pxweb.selection import (
-    cells,
-    chunk,
-    meta_from_v1,
-    meta_from_v2,
-    resolve,
+    cells,  # For logging the cells a query asks for
+    chunk,  # For splitting big queries
+    meta_from_v1,  # For reading v1 table metadata
+    meta_from_v2,  # For reading v2 table metadata
+    resolve,  # For resolving a selection
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Mapping, Sequence  # For body and parameter type hints
 
-    import polars as pl
-    from wrapkit.http import GiveUpEvent, RateLimit, RetryEvent
+    import polars as pl  # For the polars return type hints
+    from wrapkit.http import (
+        GiveUpEvent,  # For the give-up hook's type hint
+        RateLimit,  # For the rate_limit type hint
+        RetryEvent,  # For the retry hook's type hint
+    )
 
-    from pxweb.presets import ApiVersion, Preset
-    from pxweb.selection import SelectionValue, TableMeta
+    from pxweb.presets import ApiVersion, Preset  # For version and preset type hints
+    from pxweb.selection import SelectionValue, TableMeta  # For selection type hints
 
 #: The distribution name, for the User-Agent and the polars install hint.
 DIST = "pxweb-client"
@@ -84,7 +99,8 @@ _HTTP_FORBIDDEN = 403
 
 
 def _api_from_url(url: str) -> ApiVersion:
-    """Guess the API version from a base URL's last segment.
+    """
+    This function guesses the API version from a base URL's last segment.
 
     Args:
         url: A base URL such as ``https://host/api/v2``.
@@ -98,7 +114,8 @@ def _api_from_url(url: str) -> ApiVersion:
 
 
 def _label_url(label: str) -> str:
-    """Return the URL of a request label.
+    """
+    This function returns the URL of a request label.
 
     Args:
         label: ``"<METHOD> <URL>"``, as :meth:`PxWebClient._json` names a
@@ -111,7 +128,8 @@ def _label_url(label: str) -> str:
 
 
 def list_presets() -> pd.DataFrame:
-    """Return the presets as a table.
+    """
+    This function returns the presets as a table.
 
     Returns:
         One row per preset: ``preset``, ``label``, ``api``, ``base_url``,
@@ -137,7 +155,8 @@ def list_presets() -> pd.DataFrame:
 
 
 class PxWebClient(BaseClient):
-    """A typed client for one PxWeb service.
+    """
+    This class is a typed client for one PxWeb service.
 
     The session, User-Agent, timeout, throttle and retries come from
     :class:`wrapkit.client.BaseClient`.
@@ -179,7 +198,8 @@ class PxWebClient(BaseClient):
         requests_per_second: float | None = None,
         max_cells: int | None = None,
     ) -> None:
-        """Configure the client.
+        """
+        This method configures the client.
 
         Args:
             preset: A preset key (``scb``, ``statfin``, ``hagstofa``,
@@ -239,19 +259,21 @@ class PxWebClient(BaseClient):
 
     @override
     def _user_agent(self) -> str:
-        """Return the User-Agent, naming the package's ``__version__``.
+        """
+        This method returns the User-Agent, naming the package's ``__version__``.
 
         Returns:
             wrapkit's browser-like User-Agent for ``pxweb-client``.
         """
         # Imported here, not at the top: the package imports this module first.
-        from pxweb import __version__
+        from pxweb import __version__  # For the version in the User-Agent
 
         return user_agent(DIST, __version__, self.project_url)
 
     @override
     def _repr_fields(self) -> dict[str, object]:
-        """Return what ``repr`` shows: the API version, URL, database and language.
+        """
+        This method returns what ``repr`` shows: the API version, URL, database and language.
 
         Returns:
             ``api``, ``base_url``, ``database`` (when set) and ``lang``, for
@@ -265,7 +287,8 @@ class PxWebClient(BaseClient):
 
     @override
     def _throttle_key(self) -> str:
-        """Return the key the throttle shares its history under.
+        """
+        This method returns the key the throttle shares its history under.
 
         Returns:
             The base URL's network location (host and port), so every client
@@ -282,7 +305,8 @@ class PxWebClient(BaseClient):
         pairs: list[tuple[str, Any]],
         body: object = None,
     ) -> None:
-        """Log nothing before a request.
+        """
+        This method logs nothing before a request.
 
         Each answer is logged at DEBUG instead, with the method, URL, status
         and time (wrapkit's ``HTTP <status> for <METHOD> <URL> in <s>s``).
@@ -297,7 +321,8 @@ class PxWebClient(BaseClient):
 
     @override
     def _on_retry(self, event: RetryEvent) -> None:
-        """Log a retry at WARNING, before its wait.
+        """
+        This method logs a retry at WARNING, before its wait.
 
         Args:
             event: The retry: ``<reason> for <URL>; retrying in <wait>s
@@ -314,7 +339,8 @@ class PxWebClient(BaseClient):
 
     @override
     def _on_give_up(self, event: GiveUpEvent) -> None:
-        """Return the answer without a warning when its Retry-After is too long.
+        """
+        This method returns the answer without a warning when its Retry-After is too long.
 
         The answer then goes to :meth:`_check`, which raises
         :class:`~pxweb.exceptions.PxWebHTTPError` for it.
@@ -326,7 +352,8 @@ class PxWebClient(BaseClient):
 
     @override
     def _check(self, resp: requests.Response, label: str) -> None:
-        """Refuse a web page or an error answer, with the package's errors.
+        """
+        This method refuses a web page or an error answer, with the package's errors.
 
         Args:
             resp: The answer.
@@ -354,7 +381,8 @@ class PxWebClient(BaseClient):
         params: Sequence[tuple[str, str]] = (),
         body: Mapping[str, Any] | None = None,
     ) -> Any:
-        """Send a request and return its decoded JSON body.
+        """
+        This method sends a request and returns its decoded JSON body.
 
         Args:
             method: ``"GET"`` or ``"POST"``.
@@ -382,7 +410,8 @@ class PxWebClient(BaseClient):
     # -- URLs --------------------------------------------------------------
 
     def _v1_url(self, path: str = "", *, database: bool = True) -> str:
-        """Build a v1 URL under the language (and database).
+        """
+        This method builds a v1 URL under the language (and database).
 
         Args:
             path: A level or table path, ``/``-separated.
@@ -398,7 +427,8 @@ class PxWebClient(BaseClient):
         return f"{self.base_url}/" + "/".join(quote(p, safe="") for p in parts)
 
     def _v2_url(self, *parts: str) -> str:
-        """Build a v2 URL.
+        """
+        This method builds a v2 URL.
 
         Args:
             *parts: Path segments after the base URL.
@@ -409,7 +439,8 @@ class PxWebClient(BaseClient):
         return "/".join([self.base_url, *(quote(p, safe="") for p in parts)])
 
     def _need(self, version: ApiVersion, what: str) -> None:
-        """Refuse a call the client's API version does not offer.
+        """
+        This method refuses a call the client's API version does not offer.
 
         Args:
             version: The version the call needs.
@@ -425,7 +456,8 @@ class PxWebClient(BaseClient):
     # -- service -----------------------------------------------------------
 
     def config(self) -> dict[str, Any]:
-        """Return the service's configuration (limits, languages, formats).
+        """
+        This method returns the service's configuration (limits, languages, formats).
 
         v2 answers ``/config`` (``maxDataCells``, ``maxCallsPerTimeWindow``,
         ``timeWindow``, ``license``, ...); v1 answers ``?config``
@@ -446,7 +478,8 @@ class PxWebClient(BaseClient):
         return self._config
 
     def cell_limit(self) -> int:
-        """Return the most cells one data request asks for.
+        """
+        This method returns the most cells one data request asks for.
 
         The ``max_cells`` given to the client, else the preset's cap, else the
         service's configuration (one request, kept in memory for this
@@ -467,7 +500,8 @@ class PxWebClient(BaseClient):
         return DEFAULT_MAX_CELLS
 
     def databases(self) -> pd.DataFrame:
-        """List the databases of a v1 service.
+        """
+        This method lists the databases of a v1 service.
 
         Returns:
             Columns ``database`` and ``label``.
@@ -486,7 +520,8 @@ class PxWebClient(BaseClient):
         )
 
     def browse(self, path: str = "") -> pd.DataFrame:
-        """List a folder of the database.
+        """
+        This method lists a folder of the database.
 
         In v1, ``path`` is a level path such as ``"khi"`` (``""`` for the
         database's top level); pass a row's ``id`` back to go deeper. In v2,
@@ -525,7 +560,8 @@ class PxWebClient(BaseClient):
         return _listing(rows)
 
     def search(self, query: str, *, limit: int = DEFAULT_SEARCH_LIMIT) -> pd.DataFrame:
-        """Search the tables by words in their titles (and, in v2, more).
+        """
+        This method searches the tables by words in their titles (and, in v2, more).
 
         Args:
             query: The words. v1 services match single words best.
@@ -566,7 +602,8 @@ class PxWebClient(BaseClient):
         return _listing(rows)
 
     def _v2_tables(self, query: str | None, limit: int | None) -> pd.DataFrame:
-        """Page through v2 ``/tables``.
+        """
+        This method pages through v2 ``/tables``.
 
         Args:
             query: Search words, or ``None`` for every table.
@@ -615,7 +652,8 @@ class PxWebClient(BaseClient):
     # -- metadata ----------------------------------------------------------
 
     def metadata(self, table: str) -> TableMeta:
-        """Read a table's variables and values.
+        """
+        This method reads a table's variables and values.
 
         Args:
             table: A v2 table id (``TAB6596``) or a v1 table path
@@ -635,7 +673,8 @@ class PxWebClient(BaseClient):
         return meta_from_v1(table, self._json("GET", self._v1_url(table)))
 
     def variables(self, table: str) -> pd.DataFrame:
-        """Describe a table's variables.
+        """
+        This method describes a table's variables.
 
         Args:
             table: The table (see :meth:`metadata`).
@@ -656,7 +695,8 @@ class PxWebClient(BaseClient):
         )
 
     def values(self, table: str, variable: str) -> pd.DataFrame:
-        """List one variable's values.
+        """
+        This method lists one variable's values.
 
         Args:
             table: The table (see :meth:`metadata`).
@@ -682,7 +722,8 @@ class PxWebClient(BaseClient):
         *,
         meta: TableMeta | None = None,
     ) -> list[dict[str, list[str]]]:
-        """Resolve a selection and split it into requests within the cell cap.
+        """
+        This method resolves a selection and splits it into requests within the cell cap.
 
         Args:
             table: The table (see :meth:`metadata`).
@@ -712,7 +753,8 @@ class PxWebClient(BaseClient):
         table: str,
         selection: Mapping[str, SelectionValue] | None = None,
     ) -> list[dict[str, Any]]:
-        """Fetch a table's data as raw JSON-stat 2.0, one dataset per request.
+        """
+        This method fetches a table's data as raw JSON-stat 2.0, one dataset per request.
 
         Args:
             table: The table (see :meth:`metadata`).
@@ -728,7 +770,8 @@ class PxWebClient(BaseClient):
         ]
 
     def _fetch(self, table: str, query: Mapping[str, Sequence[str]]) -> dict[str, Any]:
-        """Send one data query.
+        """
+        This method sends one data query.
 
         Args:
             table: The table.
@@ -789,7 +832,8 @@ class PxWebClient(BaseClient):
         wide: bool = False,
         as_polars: bool = False,
     ) -> pd.DataFrame | pl.DataFrame:
-        """Fetch a table's data as a tidy (or wide) DataFrame.
+        """
+        This method fetches a table's data as a tidy (or wide) DataFrame.
 
         The selection is checked against the table's metadata first (one
         request), so an unknown variable or value fails before any data
@@ -832,7 +876,8 @@ class PxWebClient(BaseClient):
         *,
         wide: bool = False,
     ) -> Path:
-        """Fetch a table's data and write it to a file.
+        """
+        This method fetches a table's data and writes it to a file.
 
         Args:
             path: The destination; CSV, Excel (``.xlsx``), Parquet or JSON by
@@ -851,7 +896,8 @@ class PxWebClient(BaseClient):
 
 
 def _listing(rows: list[dict[str, Any]]) -> pd.DataFrame:
-    """Build the browse and search frame.
+    """
+    This function builds the browse and search frame.
 
     Args:
         rows: Dicts with ``id``, ``type``, ``label``, ``updated`` and ``path``.
@@ -868,7 +914,8 @@ def _listing(rows: list[dict[str, Any]]) -> pd.DataFrame:
 
 
 def _text(resp: requests.Response) -> str:
-    """Decode an answer's body as UTF-8, without a byte-order mark.
+    """
+    This function decodes an answer's body as UTF-8, without a byte-order mark.
 
     Args:
         resp: The answer.
@@ -880,7 +927,8 @@ def _text(resp: requests.Response) -> str:
 
 
 def _is_challenge(resp: requests.Response, text: str) -> bool:
-    """Tell whether an answer is a web page standing in for the API.
+    """
+    This function tells whether an answer is a web page standing in for the API.
 
     A success answer in HTML is never the API's. An error answer in HTML is
     a challenge or block page when it says so (``captcha``, ``challenge``,
@@ -905,7 +953,8 @@ def _is_challenge(resp: requests.Response, text: str) -> bool:
 
 
 def _http_error(resp: requests.Response, text: str, url: str) -> PxWebHTTPError:
-    """Build the error for a refused request.
+    """
+    This function builds the error for a refused request.
 
     v2 answers Problem JSON (``title``, ``detail``); v1 answers a short text
     or HTML page. A v1 403 is the cell cap (the client stays under it, so

@@ -1,4 +1,5 @@
-"""JSON-stat 2.0 parsing, PxWeb period codes and the tidy and wide shapes.
+"""
+This module parses JSON-stat 2.0 and PxWeb period codes into the tidy and wide shapes.
 
 Both PxWeb API versions answer data queries in JSON-stat 2.0 (``json-stat2``):
 a dataset with ``id`` (the dimension order), ``size``, ``dimension`` (each
@@ -8,18 +9,23 @@ unpacks it into one row per cell with codes and labels; :func:`to_tidy` and
 :func:`to_wide` give the shared tidy shape and a pivot.
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import re
-from datetime import date
-from itertools import product
-from typing import TYPE_CHECKING, Any
+import re  # For the period code patterns
+from datetime import date  # For building period start dates
+from itertools import product  # For the cells of every code combination
+from typing import TYPE_CHECKING, Any  # For type-only imports and JSON values
 
-import pandas as pd
-from wrapkit.frames import empty_tidy, tidy_frame
+import pandas as pd  # For the parsed, tidy and wide frames
+from wrapkit.frames import empty_tidy, tidy_frame  # For the shared tidy shape
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Mapping, Sequence
+    from collections.abc import (
+        Callable,  # For the period builders' type
+        Iterable,  # For the dimension ids type hint
+        Mapping,  # For the JSON object type hints
+        Sequence,  # For the ids and rows type hints
+    )
 
 #: Columns the long and tidy frames use themselves; a dimension with one of
 #: these ids gets a ``_dim`` suffix.
@@ -61,7 +67,8 @@ _PERIODS: tuple[tuple[re.Pattern[str], Callable[[re.Match[str]], date]], ...] = 
 
 
 def period_date(code: str) -> pd.Timestamp | None:
-    """Return the first day of the period a PxWeb time code names.
+    """
+    This function returns the first day of the period a PxWeb time code names.
 
     Args:
         code: A time code such as ``2024``, ``2024M03``, ``2024Q1``,
@@ -83,7 +90,8 @@ def period_date(code: str) -> pd.Timestamp | None:
 
 
 def _codes(dimension: Mapping[str, Any]) -> list[str]:
-    """Return a dimension's category codes in their index order.
+    """
+    This function returns a dimension's category codes in their index order.
 
     ``category.index`` is an object of code to position, or a list of codes;
     a dimension with one category may give only ``label``.
@@ -104,7 +112,8 @@ def _codes(dimension: Mapping[str, Any]) -> list[str]:
 
 
 def time_dimension(payload: Mapping[str, Any]) -> str | None:
-    """Return the id of the dataset's time dimension, if it names one.
+    """
+    This function returns the id of the dataset's time dimension, if it names one.
 
     Args:
         payload: A JSON-stat 2.0 dataset.
@@ -117,7 +126,8 @@ def time_dimension(payload: Mapping[str, Any]) -> str | None:
 
 
 def _metric_dimension(payload: Mapping[str, Any]) -> str | None:
-    """Return the id of the dataset's metric (contents) dimension, if any.
+    """
+    This function returns the id of the dataset's metric (contents) dimension, if any.
 
     Args:
         payload: A JSON-stat 2.0 dataset.
@@ -136,7 +146,8 @@ def _metric_dimension(payload: Mapping[str, Any]) -> str | None:
 
 
 def _flat(values: object, total: int) -> list[Any]:
-    """Return the dataset's values as a flat list of ``total`` items.
+    """
+    This function returns the dataset's values as a flat list of ``total`` items.
 
     JSON-stat allows a dense array or a sparse object of flat index to value.
 
@@ -166,7 +177,8 @@ def _flat(values: object, total: int) -> list[Any]:
 
 
 def column_names(dims: Iterable[str]) -> dict[str, str]:
-    """Map dimension ids to column names that avoid the reserved columns.
+    """
+    This function maps dimension ids to column names that avoid the reserved columns.
 
     Args:
         dims: The dimension ids.
@@ -178,7 +190,8 @@ def column_names(dims: Iterable[str]) -> dict[str, str]:
 
 
 def parse_jsonstat2(payload: Mapping[str, Any]) -> pd.DataFrame:
-    """Unpack a JSON-stat 2.0 dataset into one row per cell.
+    """
+    This function unpacks a JSON-stat 2.0 dataset into one row per cell.
 
     Args:
         payload: The decoded dataset (``class: dataset``).
@@ -229,7 +242,8 @@ def parse_jsonstat2(payload: Mapping[str, Any]) -> pd.DataFrame:
 def _units(
     payload: Mapping[str, Any], ids: Sequence[str], rows: Sequence[tuple[str, ...]]
 ) -> pd.Series:
-    """Return each cell's unit, from the metric dimension's ``category.unit``.
+    """
+    This function returns each cell's unit, from the metric dimension's ``category.unit``.
 
     Args:
         payload: The dataset.
@@ -253,7 +267,8 @@ def _units(
 
 
 def to_tidy(long: pd.DataFrame) -> pd.DataFrame:
-    """Reshape a parsed dataset into the tidy shape.
+    """
+    This function reshapes a parsed dataset into the tidy shape.
 
     Args:
         long: A frame from :func:`parse_jsonstat2` (several may be
@@ -296,7 +311,8 @@ def to_tidy(long: pd.DataFrame) -> pd.DataFrame:
 
 
 def to_wide(tidy: pd.DataFrame) -> pd.DataFrame:
-    """Pivot a tidy frame to ``date``, ``period`` and one column per series.
+    """
+    This function pivots a tidy frame to ``date``, ``period`` and one column per series.
 
     A series is a combination of the non-time dimensions; its column is named
     by their labels joined with ``" | "``, or by their codes when two series

@@ -1,4 +1,5 @@
-"""Command-line interface for the :mod:`pxweb` package, powered by python-fire.
+"""
+This module provides the command-line interface for the :mod:`pxweb` package, powered by python-fire.
 
 `Fire <https://github.com/google/python-fire>`_ turns :class:`PxWebCLI` into
 a CLI: each public method is a subcommand. ``--preset``, ``--base-url``,
@@ -28,26 +29,26 @@ Examples:
         pxweb --base-url https://px.hagstofa.is/pxen/api/v1 databases
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import io
-import json
-import sys
-from pathlib import Path
-from typing import TYPE_CHECKING, Any
+import io  # For spotting text streams to switch to UTF-8
+import json  # For printing the service configuration
+import sys  # For the standard streams
+from pathlib import Path  # For the output file path
+from typing import TYPE_CHECKING, Any  # For type-only imports and Fire's values
 
-import requests
-from wrapkit.cli import run, set_parse_fns
-from wrapkit.http import RateLimitError
-from wrapkit.io import write_frame
-from wrapkit.log import configure_logging, package_logger
+import requests  # For the network errors reported as clean messages
+from wrapkit.cli import run, set_parse_fns  # For running Fire and keeping codes as text
+from wrapkit.http import RateLimitError  # For a refused request rate
+from wrapkit.io import write_frame  # For writing the data by file extension
+from wrapkit.log import configure_logging, package_logger  # For the CLI log handlers
 
-from pxweb.client import PxWebClient, list_presets
-from pxweb.exceptions import PxWebError
-from pxweb.selection import parse_selection
+from pxweb.client import PxWebClient, list_presets  # For the client and the presets
+from pxweb.exceptions import PxWebError  # For the package errors reported
+from pxweb.selection import parse_selection  # For the --select option's parser
 
 if TYPE_CHECKING:
-    import pandas as pd
+    import pandas as pd  # For the frame type hint
 
 # The package logger (the client logs to it); the CLI attaches its handlers here.
 _log = package_logger("pxweb")
@@ -64,7 +65,8 @@ _TEXT_ARGS = ("table", "path", "query", "variable", "select", "database")
 
 
 def _text(value: Any) -> str:
-    """Turn what Fire parsed back into text.
+    """
+    This function turns what Fire parsed back into text.
 
     Args:
         value: A string, or the tuple Fire makes of ``a,b``.
@@ -78,7 +80,8 @@ def _text(value: Any) -> str:
 
 
 def _csv(frame: pd.DataFrame) -> str:
-    """Render a frame as CSV text.
+    """
+    This function renders a frame as CSV text.
 
     Args:
         frame: The frame.
@@ -90,7 +93,7 @@ def _csv(frame: pd.DataFrame) -> str:
 
 
 class PxWebCLI:
-    """Query a PxWeb statistical database from the command line."""
+    """This class queries a PxWeb statistical database from the command line."""
 
     def __init__(  # ruff: ignore[too-many-parameters] - one flag per option
         self,
@@ -105,7 +108,8 @@ class PxWebCLI:
         log_level: str = "WARNING",
         log_file: str | None = None,
     ) -> None:
-        """Capture the options shared by every subcommand and set up logging.
+        """
+        This method captures the options shared by every subcommand and sets up logging.
 
         Args:
             preset: ``scb`` (default), ``statfin``, ``hagstofa``, ``asub``,
@@ -134,7 +138,8 @@ class PxWebCLI:
         }
 
     def _client(self) -> PxWebClient:
-        """Build a client with the shared options.
+        """
+        This method builds a client with the shared options.
 
         Returns:
             A new :class:`PxWebClient`.
@@ -145,7 +150,8 @@ class PxWebCLI:
 
     @staticmethod
     def presets() -> str:
-        """List the presets.
+        """
+        This method lists the presets.
 
         Returns:
             One CSV row per preset: base URL, API version, database, limits
@@ -154,7 +160,8 @@ class PxWebCLI:
         return _csv(list_presets())
 
     def config(self) -> str:
-        """Show the service's configuration (limits, languages).
+        """
+        This method shows the service's configuration (limits, languages).
 
         Returns:
             The configuration as JSON.
@@ -163,7 +170,8 @@ class PxWebCLI:
             return json.dumps(client.config(), indent=2, ensure_ascii=False)
 
     def databases(self) -> str:
-        """List the databases of a v1 service.
+        """
+        This method lists the databases of a v1 service.
 
         Returns:
             CSV: ``database``, ``label``.
@@ -172,7 +180,8 @@ class PxWebCLI:
             return _csv(client.databases())
 
     def browse(self, path: str = "") -> str:
-        """List a folder: sub-folders and tables (v2: tables under a folder id).
+        """
+        This method lists a folder: sub-folders and tables (v2: tables under a folder id).
 
         Args:
             path: The folder (``""`` for the top).
@@ -184,7 +193,8 @@ class PxWebCLI:
             return _csv(client.browse(_text(path)))
 
     def search(self, query: str, limit: int = 100) -> str:
-        """Search the tables.
+        """
+        This method searches the tables.
 
         Args:
             query: Words to look for.
@@ -197,7 +207,8 @@ class PxWebCLI:
             return _csv(client.search(_text(query), limit=int(limit)))
 
     def variables(self, table: str) -> str:
-        """Describe a table's variables.
+        """
+        This method describes a table's variables.
 
         Args:
             table: A v2 table id or a v1 table path.
@@ -209,7 +220,8 @@ class PxWebCLI:
             return _csv(client.variables(_text(table)))
 
     def values(self, table: str, variable: str) -> str:
-        """List one variable's values.
+        """
+        This method lists one variable's values.
 
         Args:
             table: A v2 table id or a v1 table path.
@@ -228,7 +240,8 @@ class PxWebCLI:
         wide: bool = False,
         out: str | None = None,
     ) -> str:
-        """Fetch a table's data.
+        """
+        This method fetches a table's data.
 
         Args:
             table: A v2 table id or a v1 table path.
@@ -256,7 +269,8 @@ set_parse_fns(PxWebCLI, dict.fromkeys(_TEXT_ARGS, str))
 
 
 def main(argv: list[str] | None = None) -> Any:
-    """Run the CLI and return the command's value.
+    """
+    This function runs the CLI and returns the command's value.
 
     Args:
         argv: Arguments without the program name; ``sys.argv[1:]`` if
@@ -286,7 +300,8 @@ def main(argv: list[str] | None = None) -> Any:
 
 
 def _utf8_pipes() -> None:
-    """Write UTF-8 to stdout and stderr when they are pipes or files.
+    """
+    This function writes UTF-8 to stdout and stderr when they are pipes or files.
 
     On Windows, Python writes to a pipe or a file in the ANSI code page, so
     Nordic letters (å, ä, ö, þ, ð) piped or redirected arrive garbled. An
@@ -298,7 +313,8 @@ def _utf8_pipes() -> None:
 
 
 def cli() -> None:
-    """Run the ``pxweb`` console script (and ``python -m pxweb``).
+    """
+    This function runs the ``pxweb`` console script (and ``python -m pxweb``).
 
     The console-script wrapper passes the entry point's value to
     ``sys.exit``, which would print a command's output again, to stderr, and

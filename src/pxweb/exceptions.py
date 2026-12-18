@@ -1,17 +1,18 @@
-"""Exception types raised by the :mod:`pxweb` package."""
+"""This module defines the exception types raised by the :mod:`pxweb` package."""
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
 
 class PxWebError(Exception):
-    """Base class for all errors raised by this package."""
+    """This class is the base class for all errors raised by this package."""
 
 
 class PxWebHTTPError(PxWebError):
-    """Raised when a PxWeb service answers with an error status."""
+    """This class is raised when a PxWeb service answers with an error status."""
 
     def __init__(self, status_code: int, url: str, detail: str = "") -> None:
-        """Store the request context next to the message.
+        """
+        This method stores the request context next to the message.
 
         Args:
             status_code: The HTTP status.
@@ -27,14 +28,16 @@ class PxWebHTTPError(PxWebError):
 
 
 class BotChallengeError(PxWebError):
-    """Raised when a service answers with a web page instead of the API.
+    """
+    This class is raised when a service answers with a web page instead of the API.
 
     A bot challenge, a CAPTCHA or a block page: the client does not try to get
     past it. Wait, slow down, or open the URL in a browser.
     """
 
     def __init__(self, url: str, status_code: int) -> None:
-        """Record where the page came from.
+        """
+        This method records where the page came from.
 
         Args:
             url: The URL that answered with HTML.

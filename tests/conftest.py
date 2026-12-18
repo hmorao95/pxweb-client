@@ -1,4 +1,5 @@
-"""Shared pytest fixtures for the pxweb test suite.
+"""
+This module provides shared pytest fixtures for the pxweb test suite.
 
 The JSON files in ``tests/fixtures`` are answers of Statistics Sweden (v2),
 Statistics Finland and Statistics Iceland (v1), recorded on 2026-12-11 and
@@ -6,22 +7,22 @@ trimmed (see ``tests/fixtures/NOTICE.md``). Other answers are built in the
 tests.
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import copy
-import json
-import logging
-from pathlib import Path
-from typing import TYPE_CHECKING, Any
+import copy  # For fresh copies of cached fixtures
+import json  # For reading fixtures and building bodies
+import logging  # For resetting the package logger
+from pathlib import Path  # For the fixtures folder
+from typing import TYPE_CHECKING, Any  # For type-only imports and JSON values
 
-import pytest
-import responses
+import pytest  # For the fixtures
+import responses  # For registering mocked answers
 
-from pxweb import PxWebClient
-from pxweb.cli import _CLI_HANDLER_FLAG
+from pxweb import PxWebClient  # For the client fixtures
+from pxweb.cli import _CLI_HANDLER_FLAG  # For finding the CLI's log handlers
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Iterator  # For the generator fixtures' type hints
 
 # wrapkit's fixtures: fresh throttle histories and recorded sleeps.
 pytest_plugins = ["wrapkit.testing"]
@@ -37,7 +38,8 @@ _LOADED: dict[str, Any] = {}
 
 
 def load(name: str) -> Any:
-    """Return a fresh copy of a fixture.
+    """
+    This function returns a fresh copy of a fixture.
 
     Args:
         name: The file name without ``.json``.
@@ -58,7 +60,8 @@ def add_json(
     status: int = 200,
     match: list[Any] | None = None,
 ) -> None:
-    """Register a JSON answer.
+    """
+    This function registers a JSON answer.
 
     Args:
         method: ``GET`` or ``POST``.
@@ -79,7 +82,8 @@ def add_json(
 
 
 def body_of(call_index: int) -> Any:
-    """Return the decoded JSON body of a recorded request.
+    """
+    This function returns the decoded JSON body of a recorded request.
 
     Args:
         call_index: The position in ``responses.calls``.
@@ -94,28 +98,28 @@ def body_of(call_index: int) -> Any:
 
 @pytest.fixture
 def scb() -> Iterator[PxWebClient]:
-    """Return a Statistics Sweden (v2) client."""
+    """This function returns a Statistics Sweden (v2) client."""
     with PxWebClient("scb") as client:
         yield client
 
 
 @pytest.fixture
 def statfin() -> Iterator[PxWebClient]:
-    """Return a Statistics Finland (v1) client."""
+    """This function returns a Statistics Finland (v1) client."""
     with PxWebClient("statfin") as client:
         yield client
 
 
 @pytest.fixture
 def hagstofa() -> Iterator[PxWebClient]:
-    """Return a Statistics Iceland (v1, no default database) client."""
+    """This function returns a Statistics Iceland (v1, no default database) client."""
     with PxWebClient("iceland") as client:
         yield client
 
 
 @pytest.fixture(autouse=True)
 def _reset_package_logger() -> Iterator[None]:
-    """Undo any CLI logging setup a test made."""
+    """This function undoes any CLI logging setup a test made."""
     yield
     log = logging.getLogger("pxweb")
     for handler in list(log.handlers):
@@ -127,7 +131,8 @@ def _reset_package_logger() -> Iterator[None]:
 
 @pytest.fixture(autouse=True)
 def sleeps(wrapkit_fresh_throttles: None, wrapkit_sleeps: list[float]) -> list[float]:
-    """Record the throttle's and the retry loop's sleeps instead of sleeping.
+    """
+    This function records the throttle's and the retry loop's sleeps instead of sleeping.
 
     The throttle's history is shared per host, so every test starts with a
     fresh one; the clock only moves by the recorded sleeps.

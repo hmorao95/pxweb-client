@@ -1,27 +1,34 @@
-"""Tests for :class:`pxweb.PxWebClient` against mocked v1 and v2 services."""
+"""This module tests :class:`pxweb.PxWebClient` against mocked v1 and v2 services."""
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import logging
+import logging  # For capturing log lines
 
-import pandas as pd
-import pytest
-import requests
-import responses
-from responses import matchers
-from wrapkit.http import RateLimitError
-from wrapkit.testing import FakeSession
+import pandas as pd  # For expected timestamps and written files
+import pytest  # For approximate values and expected errors
+import requests  # For a caller's session and transport errors
+import responses  # For mocking the services
+from responses import matchers  # For matching query parameters
+from wrapkit.http import RateLimitError  # For refusing a faster request rate
+from wrapkit.testing import FakeSession  # For a session the caller keeps open
 
-import pxweb
+import pxweb  # For the package version
 from pxweb import (
-    BotChallengeError,
-    PxWebClient,
-    PxWebError,
-    PxWebHTTPError,
-    list_presets,
+    BotChallengeError,  # For the bot-page error
+    PxWebClient,  # For the client under test
+    PxWebError,  # For the package's base error
+    PxWebHTTPError,  # For the HTTP error
+    list_presets,  # For the presets table
 )
-from pxweb.client import _api_from_url
-from tests.conftest import HAGSTOFA, SCB, STATFIN, add_json, body_of, load
+from pxweb.client import _api_from_url  # For guessing the API version
+from tests.conftest import (
+    HAGSTOFA,  # For the Statistics Iceland URL
+    SCB,  # For the Statistics Sweden URL
+    STATFIN,  # For the Statistics Finland URL
+    add_json,  # For registering mocked answers
+    body_of,  # For reading sent request bodies
+    load,  # For loading fixture answers
+)
 
 SCB_META = f"{SCB}/tables/TAB6596/metadata"
 SCB_DATA = f"{SCB}/tables/TAB6596/data"
@@ -32,7 +39,7 @@ STATFIN_TABLE = f"{STATFIN}/en/StatFin/khi/11xs.px"
 
 
 def test_list_presets():
-    """list_presets gives one row per preset, with its rate limit."""
+    """This function checks that list_presets gives one row per preset, with its rate limit."""
     table = list_presets()
     assert set(table["preset"]) == {
         "scb",
@@ -47,7 +54,7 @@ def test_list_presets():
 
 
 def test_client_from_preset(scb, statfin):
-    """A preset sets the API version, database, language and limits."""
+    """This function checks that a preset sets the API version, database, language and limits."""
     assert scb.api == "v2"
     assert scb.database is None
     assert scb.cell_limit() == 100_000
@@ -58,7 +65,7 @@ def test_client_from_preset(scb, statfin):
 
 
 def test_client_from_base_url():
-    """A base URL guesses its version; a preset's URL takes the preset's limits."""
+    """This function checks that a base URL guesses its version; a preset's URL takes the preset's limits."""
     client = PxWebClient(base_url=f"{STATFIN}/", database="StatFin_Passiivi", lang="FI")
     assert client.preset is not None
     assert client.preset.name == "statfin"
@@ -73,7 +80,7 @@ def test_client_from_base_url():
 
 
 def test_client_rejects_bad_options():
-    """Bad options fail early."""
+    """This function checks that bad options fail early."""
     with pytest.raises(ValueError, match="preset or a base_url"):
         PxWebClient(None)
     with pytest.raises(ValueError, match="api must be"):
@@ -86,7 +93,7 @@ def test_client_rejects_bad_options():
 
 @responses.activate
 def test_session_and_user_agent():
-    """A caller's session is used; every request names the client."""
+    """This function checks that a caller's session is used; every request names the client."""
     add_json("GET", f"{SCB}/config", "scb_config")
     session = requests.Session()
     with PxWebClient("scb", session=session) as client:
@@ -100,7 +107,7 @@ def test_session_and_user_agent():
 
 @responses.activate
 def test_v2_config_and_cell_limit():
-    """v2 /config is read once; a custom service takes its cap from it."""
+    """This function checks that v2 /config is read once; a custom service takes its cap from it."""
     add_json("GET", "https://example.org/api/v2/config", "scb_config")
     client = PxWebClient(base_url="https://example.org/api/v2")
     assert client.cell_limit() == 150_000
@@ -114,7 +121,7 @@ def test_v2_config_and_cell_limit():
 
 @responses.activate
 def test_v1_config_without_a_cap_falls_back():
-    """A configuration without a cell cap gives the default."""
+    """This function checks that a configuration without a cell cap gives the default."""
     responses.add(
         responses.GET, "https://example.org/api/v1/en/?config", json={"maxCalls": 1}
     )
@@ -124,7 +131,7 @@ def test_v1_config_without_a_cap_falls_back():
 
 @responses.activate
 def test_v1_config_reads_max_cells():
-    """A v1 service's cap is its maxCells."""
+    """This function checks that a v1 service's cap is its maxCells."""
     responses.add(
         responses.GET,
         "https://example.org/api/v1/en/?config",
@@ -135,7 +142,7 @@ def test_v1_config_reads_max_cells():
 
 @responses.activate
 def test_v2_search(scb):
-    """v2 search pages /tables and returns ids, labels and folder paths."""
+    """This function checks that v2 search pages /tables and returns ids, labels and folder paths."""
     add_json(
         "GET",
         f"{SCB}/tables",
@@ -155,7 +162,7 @@ def test_v2_search(scb):
 
 @responses.activate
 def test_v2_search_pages_until_the_limit(scb):
-    """Further pages are read until the limit is reached."""
+    """This function checks that further pages are read until the limit is reached."""
     first = load("scb_tables_cpi")
     second = load("scb_tables_cpi")
     second["page"]["pageNumber"] = 2
@@ -178,7 +185,7 @@ def test_v2_search_pages_until_the_limit(scb):
 
 @responses.activate
 def test_v2_browse_filters_by_folder(scb):
-    """v2 browse lists every table and keeps those under the folder."""
+    """This function checks that v2 browse lists every table and keeps those under the folder."""
     payload = load("scb_tables_cpi")
     payload["page"]["totalPages"] = 1
     add_json("GET", f"{SCB}/tables", payload)
@@ -189,14 +196,14 @@ def test_v2_browse_filters_by_folder(scb):
 
 
 def test_search_rejects_bad_limit(scb):
-    """The limit must be positive."""
+    """This function checks that the limit must be positive."""
     with pytest.raises(ValueError, match="limit must be positive"):
         scb.search("x", limit=0)
 
 
 @responses.activate
 def test_v2_variables_and_values(scb):
-    """Variables and values come from the JSON-stat metadata."""
+    """This function checks that variables and values come from the JSON-stat metadata."""
     add_json(
         "GET",
         SCB_META,
@@ -213,7 +220,7 @@ def test_v2_variables_and_values(scb):
 
 @responses.activate
 def test_v2_data(scb):
-    """v2 data is one POST with the resolved selection; tidy has labels."""
+    """This function checks that v2 data is one POST with the resolved selection; tidy has labels."""
     add_json("GET", SCB_META, "scb_metadata_TAB6596")
     add_json(
         "POST",
@@ -246,7 +253,7 @@ def test_v2_data(scb):
 
 @responses.activate
 def test_v2_data_wide_and_polars(scb):
-    """wide=True pivots by label; as_polars returns polars."""
+    """This function checks that wide=True pivots by label; as_polars returns polars."""
     add_json("GET", SCB_META, "scb_metadata_TAB6596")
     add_json("POST", SCB_DATA, "scb_data_TAB6596")
     add_json("GET", SCB_META, "scb_metadata_TAB6596")
@@ -265,7 +272,7 @@ def test_v2_data_wide_and_polars(scb):
 
 @responses.activate
 def test_data_is_split_into_chunks(caplog):
-    """A query over the cap is split along time; the chunks are joined."""
+    """This function checks that a query over the cap is split along time; the chunks are joined."""
     client = PxWebClient("scb", max_cells=4)
     add_json("GET", SCB_META, "scb_metadata_TAB6596")
     first = load("scb_data_TAB6596")
@@ -285,7 +292,7 @@ def test_data_is_split_into_chunks(caplog):
 
 @responses.activate
 def test_unknown_value_fails_before_data(scb):
-    """A bad value is caught locally; no data request is sent."""
+    """This function checks that a bad value is caught locally; no data request is sent."""
     add_json("GET", SCB_META, "scb_metadata_TAB6596")
     with pytest.raises(ValueError, match="no value '1999M01'"):
         scb.data("TAB6596", {"Tid": "1999M01"})
@@ -294,7 +301,7 @@ def test_unknown_value_fails_before_data(scb):
 
 @responses.activate
 def test_save(scb, tmp_path):
-    """save() writes the data by extension."""
+    """This function checks that save() writes the data by extension."""
     add_json("GET", SCB_META, "scb_metadata_TAB6596")
     add_json("POST", SCB_DATA, "scb_data_TAB6596")
     path = scb.save(tmp_path / "cpi.csv", "TAB6596", {"Tid": "top(3)"})
@@ -302,7 +309,7 @@ def test_save(scb, tmp_path):
 
 
 def test_v1_only_calls(scb):
-    """databases() is a v1 call."""
+    """This function checks that databases() is a v1 call."""
     with pytest.raises(PxWebError, match="needs PxWeb API v1"):
         scb.databases()
 
@@ -312,7 +319,7 @@ def test_v1_only_calls(scb):
 
 @responses.activate
 def test_v1_config(statfin):
-    """v1 configuration comes from ?config under the language."""
+    """This function checks that v1 configuration comes from ?config under the language."""
     responses.add(
         responses.GET,
         f"{STATFIN}/en/?config",
@@ -324,7 +331,7 @@ def test_v1_config(statfin):
 
 @responses.activate
 def test_v1_databases(hagstofa):
-    """The databases of a v1 service are listed from the language root."""
+    """This function checks that the databases of a v1 service are listed from the language root."""
     add_json("GET", f"{HAGSTOFA}/en/", "hagstofa_databases")
     dbs = hagstofa.databases()
     assert dbs["database"].tolist()[:2] == ["Atvinnuvegir", "Efnahagur"]
@@ -332,7 +339,7 @@ def test_v1_databases(hagstofa):
 
 @responses.activate
 def test_v1_browse(statfin):
-    """v1 browse lists a level; ids are paths to pass on."""
+    """This function checks that v1 browse lists a level; ids are paths to pass on."""
     add_json("GET", f"{STATFIN}/en/StatFin/khi/", "statfin_level_khi")
     level = statfin.browse("khi")
     assert level["id"].tolist()[0] == "khi/11xc.px"
@@ -350,7 +357,7 @@ def test_v1_browse(statfin):
 
 @responses.activate
 def test_v1_search(statfin):
-    """v1 search asks the database root, without a trailing slash."""
+    """This function checks that v1 search asks the database root, without a trailing slash."""
     add_json(
         "GET",
         f"{STATFIN}/en/StatFin",
@@ -363,14 +370,14 @@ def test_v1_search(statfin):
 
 
 def test_v1_search_needs_a_database(hagstofa):
-    """Searching a v1 service needs a database."""
+    """This function checks that searching a v1 service needs a database."""
     with pytest.raises(ValueError, match="needs a database"):
         hagstofa.search("price")
 
 
 @responses.activate
 def test_v1_data(statfin):
-    """v1 data is a POST of a json-stat2 query to the table."""
+    """This function checks that v1 data is a POST of a json-stat2 query to the table."""
     add_json("GET", STATFIN_TABLE, "statfin_metadata_11xs")
     add_json("POST", STATFIN_TABLE, "statfin_data_11xs")
     tidy = statfin.data("khi/11xs.px", {"time": ["2026M08", "2026M09", "2026M10"]})
@@ -414,7 +421,7 @@ def test_v1_data(statfin):
 
 @responses.activate
 def test_v1_data_without_default_database(hagstofa):
-    """Without a database, the table path starts with it."""
+    """This function checks that without a database, the table path starts with it."""
     table = f"{HAGSTOFA}/en/Efnahagur/visitolur/1_vnv/1_vnv/VIS01000.px"
     add_json("GET", table, "hagstofa_metadata_vis01000")
     add_json("POST", table, "hagstofa_data_vis01000")
@@ -432,7 +439,7 @@ def test_v1_data_without_default_database(hagstofa):
 
 @responses.activate
 def test_v2_problem_json(scb):
-    """A v2 error carries the Problem JSON title and detail."""
+    """This function checks that a v2 error carries the Problem JSON title and detail."""
     add_json(
         "GET",
         f"{SCB}/tables/NOPE/metadata",
@@ -449,7 +456,7 @@ def test_v2_problem_json(scb):
 
 @responses.activate
 def test_v1_text_error(statfin):
-    """A v1 error is a short text (served as HTML), kept as the detail."""
+    """This function checks that a v1 error is a short text (served as HTML), kept as the detail."""
     responses.add(
         responses.POST,
         STATFIN_TABLE,
@@ -463,7 +470,7 @@ def test_v1_text_error(statfin):
 
 @responses.activate
 def test_v1_forbidden_is_explained(statfin):
-    """A bare 403 hints at the cell cap."""
+    """This function checks that a bare 403 hints at the cell cap."""
     responses.add(responses.POST, STATFIN_TABLE, body="", status=403)
     with pytest.raises(PxWebHTTPError, match="cell cap"):
         statfin._fetch("khi/11xs.px", {"x": ["1"]})
@@ -471,7 +478,7 @@ def test_v1_forbidden_is_explained(statfin):
 
 @responses.activate
 def test_html_page_is_a_challenge(scb):
-    """A 200 with an HTML page is refused, not parsed."""
+    """This function checks that a 200 with an HTML page is refused, not parsed."""
     responses.add(
         responses.GET,
         f"{SCB}/config",
@@ -485,7 +492,7 @@ def test_html_page_is_a_challenge(scb):
 
 @responses.activate
 def test_captcha_error_page_is_a_challenge(scb):
-    """An error page that mentions a CAPTCHA is a challenge."""
+    """This function checks that an error page that mentions a CAPTCHA is a challenge."""
     responses.add(
         responses.GET,
         f"{SCB}/config",
@@ -498,7 +505,7 @@ def test_captcha_error_page_is_a_challenge(scb):
 
 @responses.activate
 def test_success_that_is_not_json(scb):
-    """A success answer that is not JSON is an error."""
+    """This function checks that a success answer that is not JSON is an error."""
     responses.add(
         responses.GET, f"{SCB}/config", body="nope", content_type="application/json"
     )
@@ -508,7 +515,7 @@ def test_success_that_is_not_json(scb):
 
 @responses.activate
 def test_retries_on_503(scb, sleeps):
-    """A 503 is retried after the Retry-After wait."""
+    """This function checks that a 503 is retried after the Retry-After wait."""
     responses.add(
         responses.GET, f"{SCB}/config", status=503, headers={"Retry-After": "7"}
     )
@@ -519,7 +526,7 @@ def test_retries_on_503(scb, sleeps):
 
 @responses.activate
 def test_gives_up_after_the_retries(scb):
-    """The last error answer is raised once the retries are used up."""
+    """This function checks that the last error answer is raised once the retries are used up."""
     for _ in range(5):
         responses.add(
             responses.GET, f"{SCB}/config", status=500, json={"title": "boom"}
@@ -531,7 +538,7 @@ def test_gives_up_after_the_retries(scb):
 
 @responses.activate
 def test_long_retry_after_is_not_waited(scb):
-    """A Retry-After over the policy's cap ends the retries at once."""
+    """This function checks that a Retry-After over the policy's cap ends the retries at once."""
     responses.add(
         responses.GET, f"{SCB}/config", status=429, headers={"Retry-After": "9999"}
     )
@@ -542,7 +549,7 @@ def test_long_retry_after_is_not_waited(scb):
 
 @responses.activate
 def test_connection_errors_are_retried(scb):
-    """A dropped connection is retried."""
+    """This function checks that a dropped connection is retried."""
     responses.add(
         responses.GET, f"{SCB}/config", body=requests.ConnectionError("reset")
     )
@@ -552,7 +559,7 @@ def test_connection_errors_are_retried(scb):
 
 @responses.activate
 def test_certificate_errors_are_not_retried(scb):
-    """A failed certificate check cannot heal and is raised at once."""
+    """This function checks that a failed certificate check cannot heal and is raised at once."""
     responses.add(
         responses.GET, f"{SCB}/config", body=requests.exceptions.SSLError("bad cert")
     )
@@ -563,7 +570,7 @@ def test_certificate_errors_are_not_retried(scb):
 
 @responses.activate
 def test_requests_are_throttled(scb, sleeps):
-    """Requests to one host keep to the preset's rate."""
+    """This function checks that requests to one host keep to the preset's rate."""
     add_json("GET", f"{SCB}/config", "scb_config")
     add_json("GET", f"{SCB}/config", "scb_config")
     scb.config()
@@ -575,7 +582,7 @@ def test_requests_are_throttled(scb, sleeps):
 
 @responses.activate
 def test_retry_warning_names_the_url(scb, caplog):
-    """A retry is logged at WARNING in the client's words, before its wait."""
+    """This function checks that a retry is logged at WARNING in the client's words, before its wait."""
     responses.add(responses.GET, f"{SCB}/config", status=502)
     add_json("GET", f"{SCB}/config", "scb_config")
     with caplog.at_level(logging.WARNING, logger="pxweb"):
@@ -587,7 +594,7 @@ def test_retry_warning_names_the_url(scb, caplog):
 
 @responses.activate
 def test_connection_retry_warning_names_the_error(scb, caplog):
-    """A retried transport error is named by its class."""
+    """This function checks that a retried transport error is named by its class."""
     responses.add(
         responses.GET, f"{SCB}/config", body=requests.ConnectionError("reset")
     )
@@ -601,7 +608,7 @@ def test_connection_retry_warning_names_the_error(scb, caplog):
 
 @responses.activate
 def test_long_retry_after_is_not_logged(scb, caplog):
-    """A Retry-After over the cap ends the retries without a warning."""
+    """This function checks that a Retry-After over the cap ends the retries without a warning."""
     responses.add(
         responses.GET, f"{SCB}/config", status=429, headers={"Retry-After": "9999"}
     )
@@ -612,7 +619,7 @@ def test_long_retry_after_is_not_logged(scb, caplog):
 
 @responses.activate
 def test_each_answer_is_logged_with_method_and_url(statfin, caplog):
-    """Each answer is one DEBUG line: status, method, URL and time."""
+    """This function checks that each answer is one DEBUG line: status, method, URL and time."""
     add_json("POST", STATFIN_TABLE, {"value": []})
     with caplog.at_level(logging.DEBUG, logger="pxweb"):
         statfin._json("POST", STATFIN_TABLE, body={"query": []})
@@ -623,7 +630,7 @@ def test_each_answer_is_logged_with_method_and_url(statfin, caplog):
 
 @responses.activate
 def test_broken_chunked_answers_are_not_retried(scb):
-    """A ChunkedEncodingError is raised at once, as before."""
+    """This function checks that a ChunkedEncodingError is raised at once, as before."""
     responses.add(
         responses.GET,
         f"{SCB}/config",
@@ -636,7 +643,7 @@ def test_broken_chunked_answers_are_not_retried(scb):
 
 @responses.activate
 def test_timeouts_are_retried(scb):
-    """A timeout is retried like a dropped connection."""
+    """This function checks that a timeout is retried like a dropped connection."""
     responses.add(responses.GET, f"{SCB}/config", body=requests.ReadTimeout("slow"))
     add_json("GET", f"{SCB}/config", "scb_config")
     assert scb.config()["apiVersion"] == "2.3.2"
@@ -645,7 +652,7 @@ def test_timeouts_are_retried(scb):
 
 @responses.activate
 def test_connect_timeouts_are_retried(scb):
-    """A connect timeout (a ConnectionError and a Timeout) is retried."""
+    """This function checks that a connect timeout (a ConnectionError and a Timeout) is retried."""
     responses.add(
         responses.GET, f"{SCB}/config", body=requests.ConnectTimeout("no answer")
     )
@@ -656,10 +663,10 @@ def test_connect_timeouts_are_retried(scb):
 
 @responses.activate
 def test_ssl_errors_are_not_retried_whatever_the_subclass(scb):
-    """Any SSLError is raised at once, though it is a ConnectionError too."""
+    """This function checks that any SSLError is raised at once, though it is a ConnectionError too."""
 
     class _HandshakeError(requests.exceptions.SSLError):
-        """An SSL error of a kind the retry rules do not name."""
+        """This class is an SSL error of a kind the retry rules do not name."""
 
     responses.add(responses.GET, f"{SCB}/config", body=_HandshakeError("reset"))
     with pytest.raises(requests.exceptions.SSLError):
@@ -669,7 +676,7 @@ def test_ssl_errors_are_not_retried_whatever_the_subclass(scb):
 
 @responses.activate
 def test_user_agent_replaces_a_sessions_own():
-    """The client's User-Agent is sent even through a session with its own."""
+    """This function checks that the client's User-Agent is sent even through a session with its own."""
     add_json("GET", f"{SCB}/config", "scb_config")
     session = requests.Session()
     session.headers["User-Agent"] = "caller-agent/1.0"
@@ -682,7 +689,7 @@ def test_user_agent_replaces_a_sessions_own():
 
 
 def test_repr_shows_the_service():
-    """``repr`` names the API version, the URL, the database and the language."""
+    """This function checks that ``repr`` names the API version, the URL, the database and the language."""
     client = PxWebClient("statfin", lang="sv")
     assert repr(client) == (
         f"PxWebClient(api='v1', base_url='{STATFIN}', database='StatFin', lang='sv')"
@@ -690,14 +697,14 @@ def test_repr_shows_the_service():
 
 
 def test_throttle_is_shared_per_host_and_port():
-    """The throttle's key is the base URL's host and port."""
+    """This function checks that the throttle's key is the base URL's host and port."""
     client = PxWebClient(base_url="https://PX.example.org:8443/api/v1")
     assert client._throttle_key() == "PX.example.org:8443"
     assert PxWebClient(base_url="/api/v1")._throttle_key() == "/api/v1"
 
 
 def test_caller_session_is_left_open():
-    """close() leaves a caller's session open."""
+    """This function checks that close() leaves a caller's session open."""
     session = FakeSession()
     PxWebClient("scb", session=session).close()
     assert not session.closed
