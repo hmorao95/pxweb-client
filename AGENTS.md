@@ -41,7 +41,7 @@ Layout:
 - `docs/`: Sphinx site. `examples/`: a runnable example (calls the services).
 
 Shared plumbing comes from [`wrapkit`](https://github.com/hmorao95/wrapkit),
-from PyPI (`wrapkit>=0.7,<0.8`): the package logger and CLI logging, the CLI
+from PyPI (`wrapkit>=0.8,<0.9`): the package logger and CLI logging, the CLI
 runner and `set_parse_fns`, `RetryPolicy`, `RateLimit` and `Throttle`, the
 User-Agent, the tidy frame (`tidy_frame`, `empty_tidy`), polars conversion
 and `write_frame`. wrapkit's `get_with_retries` only GETs and v1 data needs a
