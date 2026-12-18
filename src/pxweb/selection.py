@@ -1,4 +1,5 @@
-"""Table metadata, value selections and the splitting of big queries.
+"""
+This module handles table metadata, value selections and the splitting of big queries.
 
 Both API versions describe a table as a list of variables, each with codes,
 labels, a time flag and an elimination flag. :class:`TableMeta` holds that,
@@ -7,16 +8,16 @@ so unknown codes fail before any data request, the cell count is known, and
 a query over the service's cell cap is split into chunks that each fit.
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import fnmatch
-import math
-import re
-from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+import fnmatch  # For wildcard value selections
+import math  # For the cell count product
+import re  # For the top(n) and bottom(n) selections
+from dataclasses import dataclass, field  # For the frozen metadata records
+from typing import TYPE_CHECKING, Any  # For type-only imports and JSON values
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Mapping, Sequence  # For selection type hints
 
 #: What a selection maps a variable to: a list of codes, one code, a
 #: comma-separated string, ``"*"`` (all), a wildcard such as ``"2024*"``, or
@@ -30,7 +31,8 @@ _PAIR_SEP = ";"
 
 @dataclass(frozen=True)
 class Variable:
-    """One variable (dimension) of a table.
+    """
+    This class describes one variable (dimension) of a table.
 
     Attributes:
         code: The variable's code, as the API spells it.
@@ -52,7 +54,8 @@ class Variable:
 
 @dataclass(frozen=True)
 class TableMeta:
-    """A table's title and variables.
+    """
+    This class holds a table's title and variables.
 
     Attributes:
         table: The table reference used to fetch it.
@@ -67,7 +70,8 @@ class TableMeta:
     raw: Mapping[str, Any] = field(repr=False, compare=False)
 
     def variable(self, name: str) -> Variable:
-        """Return a variable by code or label (case-insensitive).
+        """
+        This method returns a variable by code or label (case-insensitive).
 
         ``"time"`` names the time variable.
 
@@ -97,7 +101,8 @@ class TableMeta:
 
 
 def meta_from_v1(table: str, payload: Mapping[str, Any]) -> TableMeta:
-    """Build :class:`TableMeta` from a v1 table answer (a GET on the table).
+    """
+    This function builds :class:`TableMeta` from a v1 table answer (a GET on the table).
 
     Args:
         table: The table reference.
@@ -132,7 +137,8 @@ def meta_from_v1(table: str, payload: Mapping[str, Any]) -> TableMeta:
 
 
 def meta_from_v2(table: str, payload: Mapping[str, Any]) -> TableMeta:
-    """Build :class:`TableMeta` from a v2 ``/metadata`` answer (JSON-stat 2.0).
+    """
+    This function builds :class:`TableMeta` from a v2 ``/metadata`` answer (JSON-stat 2.0).
 
     Args:
         table: The table id.
@@ -176,7 +182,8 @@ def meta_from_v2(table: str, payload: Mapping[str, Any]) -> TableMeta:
 
 
 def _items(value: SelectionValue) -> list[str]:
-    """Turn a selection value into a list of items.
+    """
+    This function turns a selection value into a list of items.
 
     Args:
         value: A list, a code, or a comma-separated string.
@@ -194,7 +201,8 @@ def _items(value: SelectionValue) -> list[str]:
 
 
 def expand(var: Variable, value: SelectionValue, table: str) -> list[str]:
-    """Resolve a selection value to the variable's codes, in table order.
+    """
+    This function resolves a selection value to the variable's codes, in table order.
 
     Codes match without regard to case, and a value label works too.
 
@@ -241,7 +249,8 @@ def expand(var: Variable, value: SelectionValue, table: str) -> list[str]:
 def resolve(
     meta: TableMeta, selection: Mapping[str, SelectionValue] | None
 ) -> dict[str, list[str]]:
-    """Resolve a whole selection against a table's metadata.
+    """
+    This function resolves a whole selection against a table's metadata.
 
     A variable left out is eliminated when the table allows it and fully
     selected otherwise. If that leaves nothing selected, the time variable
@@ -279,7 +288,8 @@ def resolve(
 
 
 def cells(selection: Mapping[str, Sequence[str]]) -> int:
-    """Return the number of data cells a resolved selection asks for.
+    """
+    This function returns the number of data cells a resolved selection asks for.
 
     Args:
         selection: Variable code to selected codes.
@@ -295,7 +305,8 @@ def chunk(
     max_cells: int,
     prefer: str | None = None,
 ) -> list[dict[str, list[str]]]:
-    """Split a resolved selection into queries of at most ``max_cells`` cells.
+    """
+    This function splits a resolved selection into queries of at most ``max_cells`` cells.
 
     The variable with the most values is split first (``prefer``, normally
     the time variable, when it has more than one value), into as few pieces
@@ -337,7 +348,8 @@ def chunk(
 
 
 def parse_selection(text: str) -> dict[str, str]:
-    """Parse a command-line selection such as ``"Tid=top(3);Region=01,03"``.
+    """
+    This function parses a command-line selection such as ``"Tid=top(3);Region=01,03"``.
 
     Args:
         text: ``variable=values`` pairs separated by ``;``.

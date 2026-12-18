@@ -1,31 +1,31 @@
-"""Tests for the ``pxweb`` command line, driven through ``main``."""
+"""This module tests the ``pxweb`` command line, driven through ``main``."""
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import io
-import json
-import logging
+import io  # For a cp1252 text stream
+import json  # For reading the printed configuration
+import logging  # For checking the configured level
 
-import pandas as pd
-import pytest
-import responses
+import pandas as pd  # For reading back the written file
+import pytest  # For expected exits and fixtures
+import responses  # For mocking the services
 
-import pxweb.cli as cli_module
-from pxweb.cli import _text, cli, main
-from tests.conftest import HAGSTOFA, SCB, STATFIN, add_json
+import pxweb.cli as cli_module  # For patching the UTF-8 switch
+from pxweb.cli import _text, cli, main  # For the command line under test
+from tests.conftest import HAGSTOFA, SCB, STATFIN, add_json  # For mocked service URLs
 
 SCB_META = f"{SCB}/tables/TAB6596/metadata"
 SCB_DATA = f"{SCB}/tables/TAB6596/data"
 
 
 def test_text():
-    """Fire's tuples are joined back into text."""
+    """This function checks that Fire's tuples are joined back into text."""
     assert _text(("a", 1)) == "a,1"
     assert _text(5) == "5"
 
 
 def test_presets(capsys):
-    """The presets are printed as CSV."""
+    """This function checks that the presets are printed as CSV."""
     main(["presets"])
     out = capsys.readouterr().out
     assert out.startswith("preset,label,api")
@@ -34,7 +34,7 @@ def test_presets(capsys):
 
 @responses.activate
 def test_config(capsys):
-    """Config prints JSON."""
+    """This function checks that config prints JSON."""
     add_json("GET", f"{SCB}/config", "scb_config")
     main(["config"])
     assert json.loads(capsys.readouterr().out)["maxDataCells"] == 150_000
@@ -42,7 +42,7 @@ def test_config(capsys):
 
 @responses.activate
 def test_databases_and_browse(capsys):
-    """Databases and browse take the global options."""
+    """This function checks that databases and browse take the global options."""
     add_json("GET", f"{HAGSTOFA}/en/", "hagstofa_databases")
     main(["--preset", "iceland", "databases"])
     assert "Efnahagur" in capsys.readouterr().out
@@ -53,7 +53,7 @@ def test_databases_and_browse(capsys):
 
 @responses.activate
 def test_search(capsys):
-    """Search prints the matching tables."""
+    """This function checks that search prints the matching tables."""
     add_json("GET", f"{STATFIN}/en/StatFin", "statfin_search_consumer")
     main(["--preset", "statfin", "search", "consumer", "--limit", "1"])
     out = capsys.readouterr().out
@@ -63,7 +63,7 @@ def test_search(capsys):
 
 @responses.activate
 def test_variables_and_values(capsys):
-    """Variables and values describe a table."""
+    """This function checks that variables and values describe a table."""
     add_json("GET", SCB_META, "scb_metadata_TAB6596")
     main(["variables", "TAB6596"])
     assert "ContentsCode,observations,False,False,4" in capsys.readouterr().out
@@ -74,7 +74,7 @@ def test_variables_and_values(capsys):
 
 @responses.activate
 def test_data_to_stdout_and_file(capsys, tmp_path):
-    """Data prints CSV, or writes a file with --out."""
+    """This function checks that data prints CSV, or writes a file with --out."""
     for _ in range(2):
         add_json("GET", SCB_META, "scb_metadata_TAB6596")
         add_json("POST", SCB_DATA, "scb_data_TAB6596")
@@ -99,7 +99,7 @@ def test_data_to_stdout_and_file(capsys, tmp_path):
 
 @responses.activate
 def test_errors_exit_1(capsys):
-    """A service error is one line on stderr and exit status 1."""
+    """This function checks that a service error is one line on stderr and exit status 1."""
     add_json(
         "GET",
         f"{SCB}/tables/NOPE/metadata",
@@ -113,7 +113,7 @@ def test_errors_exit_1(capsys):
 
 
 def test_bad_selection_exits_1(capsys):
-    """A malformed --select is reported before any request."""
+    """This function checks that a malformed --select is reported before any request."""
     with pytest.raises(SystemExit):
         main(["data", "TAB6596", "--select", "Tid"])
     assert "variable=values" in capsys.readouterr().err
@@ -121,7 +121,7 @@ def test_bad_selection_exits_1(capsys):
 
 @responses.activate
 def test_logging_flags(tmp_path):
-    """--log-level and --log-file attach the CLI's handlers."""
+    """This function checks that --log-level and --log-file attach the CLI's handlers."""
     add_json("GET", f"{SCB}/config", "scb_config")
     log_file = tmp_path / "pxweb.log"
     main(["config", "--log-level", "debug", "--log-file", str(log_file)])
@@ -130,14 +130,14 @@ def test_logging_flags(tmp_path):
 
 
 def test_cli_returns_none(monkeypatch):
-    """The console-script entry point drops the command's value."""
+    """This function checks that the console-script entry point drops the command's value."""
     monkeypatch.setattr("sys.argv", ["pxweb", "presets"])
     monkeypatch.setattr(cli_module, "_utf8_pipes", lambda: None)
     assert cli() is None
 
 
 def test_utf8_pipes(monkeypatch):
-    """Redirected streams are switched to UTF-8; consoles are left alone."""
+    """This function checks that redirected streams are switched to UTF-8; consoles are left alone."""
     out = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
     monkeypatch.setattr("sys.__stdout__", out)
     monkeypatch.setattr("sys.__stderr__", None)

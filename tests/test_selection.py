@@ -1,35 +1,35 @@
-"""Tests for table metadata, selections and query splitting."""
+"""This module tests table metadata, selections and query splitting."""
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import pytest
+import pytest  # For fixtures and expected errors
 
 from pxweb.selection import (
-    cells,
-    chunk,
-    expand,
-    meta_from_v1,
-    meta_from_v2,
-    parse_selection,
-    resolve,
+    cells,  # For the cell count
+    chunk,  # For splitting queries
+    expand,  # For expanding one value
+    meta_from_v1,  # For reading v1 metadata
+    meta_from_v2,  # For reading v2 metadata
+    parse_selection,  # For parsing command-line selections
+    resolve,  # For resolving selections
 )
-from tests.conftest import load
+from tests.conftest import load  # For loading fixture answers
 
 
 @pytest.fixture
 def statfin_meta():
-    """Return the StatFin 11xs metadata."""
+    """This function returns the StatFin 11xs metadata."""
     return meta_from_v1("khi/11xs.px", load("statfin_metadata_11xs"))
 
 
 @pytest.fixture
 def scb_meta():
-    """Return the SCB TAB6596 metadata."""
+    """This function returns the SCB TAB6596 metadata."""
     return meta_from_v2("TAB6596", load("scb_metadata_TAB6596"))
 
 
 def test_v1_metadata(statfin_meta):
-    """v1 metadata gives codes, labels and the time flag."""
+    """This function checks that v1 metadata gives codes, labels and the time flag."""
     time, contents = statfin_meta.variables
     assert time.code == "timeperiod_m"
     assert time.time
@@ -39,13 +39,13 @@ def test_v1_metadata(statfin_meta):
 
 
 def test_v1_metadata_without_variables():
-    """A level listing is not a table."""
+    """This function checks that a level listing is not a table."""
     with pytest.raises(ValueError, match="no variables"):
         meta_from_v1("khi", {"title": "x"})
 
 
 def test_v1_value_texts_of_wrong_length_fall_back_to_codes():
-    """Mismatched valueTexts are replaced by the codes."""
+    """This function checks that mismatched valueTexts are replaced by the codes."""
     meta = meta_from_v1(
         "t",
         {
@@ -64,7 +64,7 @@ def test_v1_value_texts_of_wrong_length_fall_back_to_codes():
 
 
 def test_v2_metadata(scb_meta):
-    """v2 metadata reads the JSON-stat roles, order and elimination flags."""
+    """This function checks that v2 metadata reads the JSON-stat roles, order and elimination flags."""
     contents, tid = scb_meta.variables
     assert contents.values == ("00000808", "00000807", "00000804", "00000806")
     assert tid.time
@@ -73,7 +73,7 @@ def test_v2_metadata(scb_meta):
 
 
 def test_v2_metadata_list_index():
-    """A category index given as a list works too."""
+    """This function checks that a category index given as a list works too."""
     meta = meta_from_v2(
         "t",
         {
@@ -91,13 +91,13 @@ def test_v2_metadata_list_index():
 
 
 def test_v2_metadata_not_jsonstat():
-    """A v2 answer without dimensions is refused."""
+    """This function checks that a v2 answer without dimensions is refused."""
     with pytest.raises(ValueError, match="not a JSON-stat"):
         meta_from_v2("t", {"label": "x"})
 
 
 def test_variable_lookup(scb_meta):
-    """Variables are found by code, label or "time", without case."""
+    """This function checks that variables are found by code, label or "time", without case."""
     assert scb_meta.variable("tid").code == "Tid"
     assert scb_meta.variable("Month").code == "Tid"
     assert scb_meta.variable("observations").code == "ContentsCode"
@@ -107,7 +107,7 @@ def test_variable_lookup(scb_meta):
 
 
 def test_expand(scb_meta):
-    """Codes, labels, wildcards, * and top/bottom resolve in table order."""
+    """This function checks that codes, labels, wildcards, * and top/bottom resolve in table order."""
     tid = scb_meta.variable("Tid")
     assert expand(tid, "2026M11,2026m10", "t") == ["2026M10", "2026M11"]
     assert expand(tid, ["2026M09"], "t") == ["2026M09"]
@@ -125,7 +125,7 @@ def test_expand(scb_meta):
 
 
 def test_resolve(statfin_meta):
-    """Unselected mandatory variables are fully selected."""
+    """This function checks that unselected mandatory variables are fully selected."""
     resolved = resolve(statfin_meta, {"time": "top(2)"})
     assert resolved["timeperiod_m"] == ["2026M09", "2026M10"]
     assert len(resolved["contentscode"]) == 11
@@ -134,7 +134,7 @@ def test_resolve(statfin_meta):
 
 
 def test_resolve_eliminates_and_never_sends_nothing():
-    """Optional variables are left out; with none chosen, time is selected."""
+    """This function checks that optional variables are left out; with none chosen, time is selected."""
     meta = meta_from_v1(
         "t",
         {
@@ -158,19 +158,19 @@ def test_resolve_eliminates_and_never_sends_nothing():
 
 
 def test_cells():
-    """The cell count is the product of the counts."""
+    """This function checks that the cell count is the product of the counts."""
     assert cells({"a": ["1", "2"], "b": ["x", "y", "z"]}) == 6
     assert cells({}) == 1
 
 
 def test_chunk_fits():
-    """A query under the cap is one request."""
+    """This function checks that a query under the cap is one request."""
     query = {"a": ["1", "2"], "t": ["x", "y"]}
     assert chunk(query, 4) == [query]
 
 
 def test_chunk_splits_time_first():
-    """The preferred variable is cut into as few pieces as fit."""
+    """This function checks that the preferred variable is cut into as few pieces as fit."""
     query = {"c": ["1", "2"], "t": [str(y) for y in range(10)]}
     parts = chunk(query, 8, prefer="t")
     assert [p["t"] for p in parts] == [
@@ -183,7 +183,7 @@ def test_chunk_splits_time_first():
 
 
 def test_chunk_splits_again_when_one_value_is_too_big():
-    """When one value of the split variable is over the cap, split further."""
+    """This function checks that a split variable whose one value is over the cap is split further."""
     query = {"a": ["1", "2", "3"], "b": ["x", "y", "z"], "t": ["2023", "2024"]}
     parts = chunk(query, 2, prefer="t")
     assert all(cells(p) <= 2 for p in parts)
@@ -193,13 +193,13 @@ def test_chunk_splits_again_when_one_value_is_too_big():
 
 
 def test_chunk_rejects_bad_cap():
-    """The cap must be positive."""
+    """This function checks that the cap must be positive."""
     with pytest.raises(ValueError, match="positive"):
         chunk({"a": ["1"]}, 0)
 
 
 def test_parse_selection():
-    """Command-line selections are split on ; and =."""
+    """This function checks that command-line selections are split on ; and =."""
     assert parse_selection("Tid=top(3); ContentsCode=a,b;") == {
         "Tid": "top(3)",
         "ContentsCode": "a,b",

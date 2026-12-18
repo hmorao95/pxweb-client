@@ -1,19 +1,19 @@
-"""Tests for JSON-stat 2.0 parsing, period codes and the tidy and wide shapes."""
+"""This module tests JSON-stat 2.0 parsing, period codes and the tidy and wide shapes."""
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import pandas as pd
-import pytest
+import pandas as pd  # For expected timestamps
+import pytest  # For parametrising and expected errors
 
 from pxweb.jsonstat import (
-    column_names,
-    parse_jsonstat2,
-    period_date,
-    time_dimension,
-    to_tidy,
-    to_wide,
+    column_names,  # For the reserved name check
+    parse_jsonstat2,  # For the parser under test
+    period_date,  # For period code dates
+    time_dimension,  # For finding the time dimension
+    to_tidy,  # For the tidy shape
+    to_wide,  # For the wide pivot
 )
-from tests.conftest import load
+from tests.conftest import load  # For loading fixture answers
 
 
 @pytest.mark.parametrize(
@@ -34,7 +34,7 @@ from tests.conftest import load
     ],
 )
 def test_period_date(code, expected):
-    """PxWeb time codes map to the first day of their period."""
+    """This function checks that PxWeb time codes map to the first day of their period."""
     assert period_date(code) == pd.Timestamp(expected)
 
 
@@ -42,12 +42,12 @@ def test_period_date(code, expected):
     "code", ["2024M13", "2024M02D30", "2024W54", "2021W53", "total", ""]
 )
 def test_period_date_unknown(code):
-    """Codes that are not periods give None."""
+    """This function checks that codes that are not periods give None."""
     assert period_date(code) is None
 
 
 def test_parse_scb_v2():
-    """A v2 answer unpacks to codes, labels, values and units."""
+    """This function checks that a v2 answer unpacks to codes, labels, values and units."""
     long = parse_jsonstat2(load("scb_data_TAB6596"))
     assert list(long.columns) == [
         "ContentsCode",
@@ -66,7 +66,7 @@ def test_parse_scb_v2():
 
 
 def test_tidy_and_wide_statfin():
-    """The v1 answer becomes the tidy shape and a wide pivot with labels."""
+    """This function checks that the v1 answer becomes the tidy shape and a wide pivot with labels."""
     tidy = to_tidy(parse_jsonstat2(load("statfin_data_11xs")))
     assert list(tidy.columns) == [
         "date",
@@ -89,7 +89,7 @@ def test_tidy_and_wide_statfin():
 
 
 def test_status_symbols_and_sparse_values():
-    """Missing cells keep the service's symbol; sparse values are spread."""
+    """This function checks that missing cells keep the service's symbol; sparse values are spread."""
     payload = {
         "class": "dataset",
         "id": ["Region", "Tid"],
@@ -110,7 +110,7 @@ def test_status_symbols_and_sparse_values():
 
 
 def test_single_status_applies_to_all():
-    """A one-item status array applies to every cell."""
+    """This function checks that a one-item status array applies to every cell."""
     payload = {
         "class": "dataset",
         "id": ["A"],
@@ -124,7 +124,7 @@ def test_single_status_applies_to_all():
 
 
 def test_value_array_of_wrong_length():
-    """A value array that does not match the size is an error."""
+    """This function checks that a value array that does not match the size is an error."""
     payload = {
         "class": "dataset",
         "id": ["A"],
@@ -137,13 +137,13 @@ def test_value_array_of_wrong_length():
 
 
 def test_not_a_dataset():
-    """Anything but a JSON-stat dataset is refused."""
+    """This function checks that anything but a JSON-stat dataset is refused."""
     with pytest.raises(ValueError, match="not a JSON-stat"):
         parse_jsonstat2({"class": "collection"})
 
 
 def test_no_time_dimension_and_reserved_names():
-    """Without a time role, date and period are empty; clashes get _dim."""
+    """This function checks that without a time role, date and period are empty; clashes get _dim."""
     payload = {
         "class": "dataset",
         "id": ["value", "Sex"],
@@ -173,12 +173,12 @@ def test_no_time_dimension_and_reserved_names():
 
 
 def test_column_names():
-    """Reserved ids are renamed, others kept."""
+    """This function checks that reserved ids are renamed, others kept."""
     assert column_names(["Date", "Tid"]) == {"Date": "Date_dim", "Tid": "Tid"}
 
 
 def test_unknown_periods_keep_their_code():
-    """A time code that is not a known period keeps its row, with NaT."""
+    """This function checks that a time code that is not a known period keeps its row, with NaT."""
     payload = {
         "class": "dataset",
         "id": ["Tid"],
@@ -195,7 +195,7 @@ def test_unknown_periods_keep_their_code():
 
 
 def test_wide_uses_codes_when_labels_repeat():
-    """Two series with the same labels are told apart by their codes."""
+    """This function checks that two series with the same labels are told apart by their codes."""
     payload = {
         "class": "dataset",
         "id": ["S", "Tid"],
@@ -217,7 +217,7 @@ def test_wide_uses_codes_when_labels_repeat():
 
 
 def test_empty_dataset():
-    """A dataset with no cells gives empty tidy and wide frames."""
+    """This function checks that a dataset with no cells gives empty tidy and wide frames."""
     payload = {
         "class": "dataset",
         "id": ["S", "Tid"],
@@ -244,7 +244,7 @@ def test_empty_dataset():
 
 
 def test_metric_from_units_without_role():
-    """Without a metric role, the dimension carrying units is the metric."""
+    """This function checks that without a metric role, the dimension carrying units is the metric."""
     payload = {
         "class": "dataset",
         "id": ["C"],
