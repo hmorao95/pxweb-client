@@ -42,7 +42,7 @@ Layout:
 - `docs/`: Sphinx site. `examples/`: a runnable example (calls the services).
 
 Shared plumbing comes from [`wrapkit`](https://github.com/hmorao95/wrapkit),
-from PyPI (`wrapkit>=0.9,<0.10`): the package logger and CLI logging, the CLI
+from PyPI (`wrapkit>=0.10,<0.11`): the package logger and CLI logging, the CLI
 runner and `set_parse_fns`, `RetryPolicy` and `RateLimit`, the tidy frame
 (`tidy_frame`, `empty_tidy`), polars conversion and `write_frame`.
 `PxWebClient` subclasses `wrapkit.client.BaseClient`, which owns the session
