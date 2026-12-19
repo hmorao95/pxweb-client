@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Require wrapkit 0.10 (`wrapkit>=0.10,<0.11`). `PxWebClient` subclasses
+  `BaseClient`, so every answer is now recorded with its time and hashes and
+  the client can record and replay snapshots. Files it writes through
+  `wrapkit.io.write_frame` are now the same bytes on every run and operating
+  system (CSV with `\n` line endings).
 - The `statgl` preset's licence and the README's Statistics Greenland
   entry now say that data and content may be used with attribution, as
   stat.gl states (no formal licence is named); they said no licence page
