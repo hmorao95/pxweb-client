@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The `statgl` preset's licence and the README's Statistics Greenland
+  entry now say that data and content may be used with attribution, as
+  stat.gl states (no formal licence is named); they said no licence page
+  was found.
+
 ## [0.2.0] - 2026-12-18
 
 ### Changed

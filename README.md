@@ -63,7 +63,7 @@ pxweb data TAB6596 --select "ContentsCode=00000808;Tid=top(12)"
 | `statfin` | Statistics Finland | v1 | `https://pxdata.stat.fi/PxWeb/api/v1` (database `StatFin`) | 40 per minute | 100,000 | CC BY 4.0 |
 | `hagstofa` | Statistics Iceland | v1 | `https://px.hagstofa.is/pxen/api/v1` (paths start with the database) | 2 per second | 100,000 | CC BY 4.0 |
 | `asub` | ÅSUB (Åland) | v1 | `https://pxweb.asub.ax/PXWeb/api/v1` (database `Statistik`) | 1 every 2 s | 100,000 | not stated |
-| `statgl` | Statistics Greenland | v1 | `https://bank.stat.gl/api/v1` (database `Greenland`) | 1 per second | 100,000 | not verified |
+| `statgl` | Statistics Greenland | v1 | `https://bank.stat.gl/api/v1` (database `Greenland`) | 1 per second | 100,000 | use with attribution |
 | `ssb` | Statistics Norway | v2 | `https://data.ssb.no/api/pxwebapi/v2` | 30 per minute | 800,000 | CC BY 4.0 |
 
 Aliases: `sweden`, `finland`, `iceland`, `aland`, `greenland`, `norway`.
@@ -309,8 +309,10 @@ terms (read 11 December 2026):
   credit "Source: Statistics Norway".
 - **ÅSUB (Åland):** no licence for the database is stated on
   [asub.ax](https://www.asub.ax/en/databases); ask ÅSUB before reusing.
-- **Statistics Greenland:** no licence page was found; credit "Source:
-  Statistics Greenland" and check with the office before redistributing.
+- **Statistics Greenland:** its [website](https://stat.gl/default.asp?lang=en)
+  states that data and content may be used with attribution (read 19
+  December 2026); no formal licence is named. Credit "Source: Statistics
+  Greenland".
 
 The package ships no data. The test fixtures are a few trimmed answers of
 Statistics Sweden, Statistics Finland and Statistics Iceland, kept for the

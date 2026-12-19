@@ -179,8 +179,10 @@ from `ssb-api-client`'s AGENTS.md (live there on 2026-11-18).
   (SSB, live there).
 - **Licences.** SCB: CC0 for the Statistical Database and API (terms page;
   `/config` `license` points to the CC0 page) (docs, live). StatFin: CC BY 4.0
-  (docs). Hagstofa: CC BY 4.0 (docs). SSB: CC BY 4.0 (docs). ÅSUB and
-  Statistics Greenland: no licence found.
+  (docs). Hagstofa: CC BY 4.0 (docs). SSB: CC BY 4.0 (docs). ÅSUB: no
+  licence found. Statistics Greenland: the stat.gl footer says data and
+  content may be used with attribution; no formal licence named (read
+  2026-12-19).
 
 Keep live exploration small: a few requests, one at a time.
 
