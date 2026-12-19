@@ -5,7 +5,7 @@ may find it useful too.
 
 ## What this is
 
-`pxweb-client` (import name `pxweb`, command `pxweb`) is a typed Python client
+`pxweb-api-client` (import name `pxweb`, command `pxweb`) is a typed Python client
 for PxWeb statistical databases, API version 1 (`.../api/v1/{lang}/{db}/...`)
 and PxWebApi 2.0 (`.../api/v2/tables/...`), with presets for the Nordic
 statistics offices: Statistics Sweden (`scb`, v2), Statistics Finland

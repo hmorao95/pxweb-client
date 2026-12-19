@@ -1,7 +1,8 @@
-# pxweb-client
+# pxweb-api-client
 
 [![Tests](https://github.com/hmorao95/pxweb-client/actions/workflows/ci.yml/badge.svg)](https://github.com/hmorao95/pxweb-client/actions/workflows/ci.yml)
 [![Docs](https://github.com/hmorao95/pxweb-client/actions/workflows/docs.yml/badge.svg)](https://github.com/hmorao95/pxweb-client/actions/workflows/docs.yml)
+[![PyPI](https://img.shields.io/pypi/v/pxweb-api-client.svg)](https://pypi.org/project/pxweb-api-client/)
 [![Python](https://img.shields.io/badge/python-3.12%2B-blue.svg)](https://www.python.org/downloads/)
 [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
@@ -39,10 +40,13 @@ No API key is needed. There is no response cache: every call asks the service.
 Python 3.12 or newer is required.
 
 ```bash
-uv add pxweb-client
+uv add pxweb-api-client
 # or
-pip install pxweb-client
+pip install pxweb-api-client
 ```
+
+The package is published on PyPI as `pxweb-api-client`. The PyPI package
+named `pxweb-client` is a different project.
 
 Try it: search Statistics Sweden's tables, then fetch the last year of its CPI.
 
@@ -166,7 +170,7 @@ others if one period is still too big. The pieces are joined into one frame.
 Rows are sorted by the dimensions, then `date`. `wide=True` gives `date`,
 `period` and one column per series, named by its labels joined with ` | `
 (by its codes if two series share labels). `as_polars=True` returns a
-`polars.DataFrame` (install `pxweb-client[polars]`).
+`polars.DataFrame` (install `pxweb-api-client[polars]`).
 
 `parse_jsonstat2`, `to_tidy`, `to_wide` and `period_date` are public too, for
 JSON-stat 2.0 you fetched yourself.
@@ -279,7 +283,7 @@ Finland.
 
 If you use this package, please cite it (see CITATION.cff):
 
-> Morão, H. (2026). *pxweb-client* (version 0.1.0). https://github.com/hmorao95/pxweb-client
+> Morão, H. (2026). *pxweb-api-client* (version 0.2.0). https://github.com/hmorao95/pxweb-client
 
 Please also credit the statistics office whose data you use.
 

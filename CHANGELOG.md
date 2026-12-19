@@ -7,8 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-18
+
 ### Changed
 
+- The distribution is renamed `pxweb-api-client` on PyPI, because the name
+  `pxweb-client` belongs to another project: install with
+  `pip install pxweb-api-client`. The import name `pxweb` and the `pxweb`
+  command are unchanged.
 - Require wrapkit 0.9 (`wrapkit>=0.9,<0.10`).
 - Require wrapkit 0.8 (`wrapkit>=0.8,<0.9`).
 - `PxWebClient` is built on wrapkit's `BaseClient` (`wrapkit.client`),
@@ -88,5 +94,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Network-free test suite on trimmed real answers, Sphinx docs, CI, docs and
   release-triggered publish workflows.
 
-[Unreleased]: https://github.com/hmorao95/pxweb-client/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/hmorao95/pxweb-client/releases/tag/v0.1.0
+[Unreleased]: https://github.com/hmorao95/pxweb-client/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/hmorao95/pxweb-client/compare/979d43d7fda0...v0.2.0
+[0.1.0]: https://github.com/hmorao95/pxweb-client/tree/979d43d7fda0

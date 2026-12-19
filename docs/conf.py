@@ -1,15 +1,15 @@
-"""This module configures Sphinx for the pxweb-client documentation site."""
+"""This module configures Sphinx for the pxweb-api-client documentation site."""
 
 from __future__ import annotations  # For postponed evaluation of annotations
 
 from importlib import metadata  # For reading the installed package version
 
-project = "pxweb-client"
+project = "pxweb-api-client"
 author = "Hugo Morão"
 copyright = "2026, Hugo Morão"  # noqa: A001 - Sphinx requires this global name
 
 try:
-    release = metadata.version("pxweb-client")
+    release = metadata.version("pxweb-api-client")
 except metadata.PackageNotFoundError:  # pragma: no cover - not installed
     release = "0.0.0"
 version = release
@@ -38,7 +38,7 @@ intersphinx_mapping = {
 }
 
 html_theme = "pydata_sphinx_theme"
-html_title = "pxweb-client"
+html_title = "pxweb-api-client"
 html_theme_options = {
     "github_url": "https://github.com/hmorao95/pxweb-client",
     "navigation_with_keys": True,

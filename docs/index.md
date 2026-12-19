@@ -1,4 +1,4 @@
-# pxweb-client
+# pxweb-api-client
 
 A typed Python client for PxWeb statistical databases, API version 1 and
 PxWebApi 2.0, with presets for Statistics Sweden, Statistics Finland,
@@ -19,7 +19,8 @@ with PxWebClient("scb") as scb:
     scb.data("TAB6596", {"ContentsCode": "00000808", "Tid": "top(12)"})
 ```
 
-The import name is `pxweb`; the distribution is `pxweb-client`.
+The import name is `pxweb`; the distribution is `pxweb-api-client`.
+The PyPI package named `pxweb-client` is a different project.
 
 ```{toctree}
 :maxdepth: 2
