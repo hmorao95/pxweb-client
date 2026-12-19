@@ -187,7 +187,10 @@ PRESETS: dict[str, Preset] = {
                 ),
             ),
             max_cells=100_000,
-            licence="not verified (no licence page found, 2026-12-11)",
+            licence=(
+                "use with attribution (stat.gl: data and content may be used with "
+                "attribution; no formal licence named, 2026-12-19)"
+            ),
             credit="Source: Statistics Greenland",
             terms_url="https://stat.gl/default.asp?lang=EN",
         ),
