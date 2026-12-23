@@ -20,6 +20,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stat.gl states (no formal licence is named); they said no licence page
   was found.
 
+### Fixed
+
+- Selecting by a value label that several codes share raises a `ValueError`
+  that names the codes. It silently took only the last of them: in SSB's
+  table 07459, "Oslo - Oslove" (codes 03 and 0301) gave 0301 alone. Data
+  selected by such a label holds one code's figures; check the code column
+  and select by code. A variable label that two variables share is refused in
+  the same way (the first was taken).
+- A value label with spaces around it, such as Statistics Iceland's
+  " 1 year", can be selected, with or without the spaces. It was always
+  refused with "has no value".
+- A code that differs from another only by case is matched exactly first; the
+  last of the two was always taken.
+- `browse()` on a v1 service without a default database (the `hagstofa`
+  preset, or a `base_url` given without `database`) lists the databases as
+  folders. It raised `KeyError: 'id'`, as did `pxweb --preset hagstofa
+  browse`.
+
 ## [0.2.0] - 2026-12-18
 
 ### Changed

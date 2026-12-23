@@ -524,7 +524,8 @@ class PxWebClient(BaseClient):
         This method lists a folder of the database.
 
         In v1, ``path`` is a level path such as ``"khi"`` (``""`` for the
-        database's top level); pass a row's ``id`` back to go deeper. In v2,
+        database's top level, or for the list of databases when the client
+        has none); pass a row's ``id`` back to go deeper. In v2,
         which has no folder endpoint, the whole table list is read and the
         tables under the folder id ``path`` (such as ``"PR0101"``; ``""`` for
         all) are returned.
@@ -547,16 +548,19 @@ class PxWebClient(BaseClient):
             return frame.drop(columns="folders").reset_index(drop=True)
         parent = str(path).strip("/")
         payload = self._json("GET", self._v1_url(parent) + "/")
-        rows = [
-            {
-                "id": f"{parent}/{item['id']}" if parent else str(item["id"]),
-                "type": "table" if item.get("type") == "t" else "folder",
-                "label": str(item.get("text", "")),
-                "updated": item.get("updated"),
-                "path": parent,
-            }
-            for item in payload
-        ]
+        rows = []
+        for item in payload:
+            # A database, listed above the levels, has a "dbid" and no type.
+            name = str(item["id"] if "id" in item else item["dbid"])
+            rows.append(
+                {
+                    "id": f"{parent}/{name}" if parent else name,
+                    "type": "table" if item.get("type") == "t" else "folder",
+                    "label": str(item.get("text", "")),
+                    "updated": item.get("updated"),
+                    "path": parent,
+                }
+            )
         return _listing(rows)
 
     def search(self, query: str, *, limit: int = DEFAULT_SEARCH_LIMIT) -> pd.DataFrame:

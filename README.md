@@ -147,7 +147,8 @@ variable; without regard to case) to values:
 A variable left out is **eliminated** (summed or dropped by the service) when
 the table allows it, and fully selected when it does not. Codes are checked
 against the metadata (one request) before any data request, so a typo is a
-`ValueError` that names the variable and the value.
+`ValueError` that names the variable and the value. So is a label that several
+codes share: the message lists the codes to choose from.
 
 ### Big queries
 
