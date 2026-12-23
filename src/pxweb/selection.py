@@ -17,7 +17,8 @@ from dataclasses import dataclass, field  # For the frozen metadata records
 from typing import TYPE_CHECKING, Any  # For type-only imports and JSON values
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence  # For selection type hints
+    # For selection type hints
+    from collections.abc import Callable, Iterable, Mapping, Sequence
 
 #: What a selection maps a variable to: a list of codes, one code, a
 #: comma-separated string, ``"*"`` (all), a wildcard such as ``"2024*"``, or
@@ -27,6 +28,48 @@ SelectionValue = str | int | list[str] | tuple[str, ...] | list[str | int]
 _TOP = re.compile(r"^(top|bottom)\((\d+)\)$", re.IGNORECASE)
 # A query of key=value pairs on the command line: "Tid=top(3);Region=01,03".
 _PAIR_SEP = ";"
+
+
+def _finder(codes: Iterable[str], labels: Iterable[str]) -> Callable[[str], list[int]]:
+    """
+    This function builds a lookup of names by code, then by label.
+
+    A name written exactly like a code (or a label) wins over one that only
+    matches without regard to case. Surrounding spaces are ignored: some
+    services pad their labels.
+
+    Args:
+        codes: The codes.
+        labels: The labels, in the same order.
+
+    Returns:
+        A function from a name to the positions it matches: none, one, or
+        several when they share the label.
+    """
+    indexes: list[tuple[Callable[[str], str], dict[str, list[int]]]] = []
+    for names in (list(codes), list(labels)):
+        for spell in (str, str.casefold):
+            index: dict[str, list[int]] = {}
+            for i, name in enumerate(names):
+                index.setdefault(spell(name.strip()), []).append(i)
+            indexes.append((spell, index))
+
+    def find(name: str) -> list[int]:
+        """
+        This function returns the positions a name matches.
+
+        Args:
+            name: A code or a label.
+
+        Returns:
+            The positions, in order.
+        """
+        for spell, index in indexes:
+            if hits := index.get(spell(name.strip())):
+                return hits
+        return []
+
+    return find
 
 
 @dataclass(frozen=True)
@@ -71,7 +114,7 @@ class TableMeta:
 
     def variable(self, name: str) -> Variable:
         """
-        This method returns a variable by code or label (case-insensitive).
+        This method returns a variable by code or label (case and surrounding spaces ignored).
 
         ``"time"`` names the time variable.
 
@@ -82,16 +125,24 @@ class TableMeta:
             The variable.
 
         Raises:
-            ValueError: If the table has no such variable.
+            ValueError: If the table has no such variable, or several share
+                the label.
         """
-        wanted = str(name).strip().casefold()
-        for var in self.variables:
-            if var.code.casefold() == wanted:
-                return var
-        for var in self.variables:
-            if var.label.casefold() == wanted:
-                return var
-        if wanted == "time":
+        wanted = str(name)
+        find = _finder(
+            (v.code for v in self.variables), (v.label for v in self.variables)
+        )
+        hits = find(wanted)
+        if len(hits) > 1:
+            shared = ", ".join(self.variables[i].code for i in hits)
+            msg = (
+                f"{name!r} names several variables of table {self.table}: "
+                f"{shared}. Give the code."
+            )
+            raise ValueError(msg)
+        if hits:
+            return self.variables[hits[0]]
+        if wanted.strip().casefold() == "time":
             for var in self.variables:
                 if var.time:
                     return var
@@ -204,7 +255,8 @@ def expand(var: Variable, value: SelectionValue, table: str) -> list[str]:
     """
     This function resolves a selection value to the variable's codes, in table order.
 
-    Codes match without regard to case, and a value label works too.
+    Codes match without regard to case, and a value label works too, unless
+    several codes share it.
 
     Args:
         var: The variable.
@@ -215,10 +267,10 @@ def expand(var: Variable, value: SelectionValue, table: str) -> list[str]:
         The selected codes, each once, in the table's order.
 
     Raises:
-        ValueError: If an item matches no value.
+        ValueError: If an item matches no value, or is the label of several
+            codes.
     """
-    by_code = {c.casefold(): i for i, c in enumerate(var.values)}
-    by_label = {t.casefold(): i for i, t in enumerate(var.value_labels)}
+    find = _finder(var.values, var.value_labels)
     picked: set[int] = set()
     for item in _items(value):
         if match := _TOP.match(item):
@@ -235,10 +287,14 @@ def expand(var: Variable, value: SelectionValue, table: str) -> list[str]:
                 if fnmatch.fnmatchcase(c.casefold(), item.casefold())
             ]
         else:
-            key = item.casefold()
-            hits = [by_code[key]] if key in by_code else []
-            if not hits and key in by_label:
-                hits = [by_label[key]]
+            hits = find(item)
+            if len(hits) > 1:
+                shared = ", ".join(var.values[i] for i in hits)
+                msg = (
+                    f"{item!r} names several values of variable {var.code} of "
+                    f"table {table}: {shared}. Select by code."
+                )
+                raise ValueError(msg)
         if not hits:
             msg = f"Variable {var.code} of table {table} has no value {item!r}."
             raise ValueError(msg)

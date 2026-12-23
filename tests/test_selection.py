@@ -2,6 +2,8 @@
 
 from __future__ import annotations  # For postponed evaluation of annotations
 
+from dataclasses import replace  # For changing a variable's labels
+
 import pytest  # For fixtures and expected errors
 
 from pxweb.selection import (
@@ -122,6 +124,59 @@ def test_expand(scb_meta):
         expand(tid, "1999M01", "t")
     with pytest.raises(ValueError, match="no value '1999\\*'"):
         expand(tid, "1999*", "t")
+
+
+@pytest.fixture
+def shared_labels():
+    """This function returns made-up metadata with repeated, padded and case-only different names."""
+    return meta_from_v1(
+        "t",
+        {
+            "variables": [
+                {
+                    "code": "Region",
+                    "text": " Area",
+                    "values": ["03", "0301", "99", "a", "A"],
+                    "valueTexts": ["Oslo", "oslo ", " 1 year", "Low", "High"],
+                },
+                {"code": "From", "text": "Place", "values": ["1"]},
+                {"code": "To", "text": "Place", "values": ["1"]},
+            ]
+        },
+    )
+
+
+def test_expand_refuses_a_label_several_codes_share(shared_labels):
+    """This function checks that an ambiguous label raises, naming its codes."""
+    region = shared_labels.variable("Region")
+    with pytest.raises(ValueError, match=r"'OSLO' names several values .*: 03, 0301"):
+        expand(region, "OSLO", "t")
+    assert expand(region, "Oslo", "t") == ["03"]
+    assert expand(region, ["0301"], "t") == ["0301"]
+    same = replace(region, value_labels=("Oslo", "Oslo", "x", "y", "z"))
+    with pytest.raises(ValueError, match=r"'Oslo' names several values .*: 03, 0301"):
+        expand(same, "Oslo", "t")
+
+
+def test_expand_ignores_the_spaces_around_a_label(shared_labels):
+    """This function checks that a padded label is found, stripped or copied as it is."""
+    region = shared_labels.variable("Region")
+    assert expand(region, "1 year", "t") == ["99"]
+    assert expand(region, " 1 year", "t") == ["99"]
+
+
+def test_expand_tells_codes_apart_by_case(shared_labels):
+    """This function checks that a code written exactly wins over one in the other case."""
+    region = shared_labels.variable("Region")
+    assert expand(region, "a", "t") == ["a"]
+    assert expand(region, "A", "t") == ["A"]
+
+
+def test_variable_by_shared_or_padded_label(shared_labels):
+    """This function checks that a variable label is stripped, and refused when two share it."""
+    assert shared_labels.variable("area").code == "Region"
+    with pytest.raises(ValueError, match=r"'Place' names several variables .*From, To"):
+        shared_labels.variable("Place")
 
 
 def test_resolve(statfin_meta):

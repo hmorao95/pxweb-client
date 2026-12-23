@@ -359,6 +359,22 @@ def test_v1_browse(statfin):
 
 
 @responses.activate
+def test_v1_browse_lists_the_databases(hagstofa):
+    """This function checks that browse without a database lists the databases as folders to pass on."""
+    add_json("GET", f"{HAGSTOFA}/en/", "hagstofa_databases")
+    top = hagstofa.browse()
+    assert top["id"].tolist()[:2] == ["Atvinnuvegir", "Efnahagur"]
+    assert top["label"].tolist()[:2] == ["Atvinnuvegir", "Efnahagur"]
+    assert top["type"].unique().tolist() == ["folder"]
+    add_json(
+        "GET",
+        f"{HAGSTOFA}/en/Efnahagur/",
+        [{"id": "visitolur", "type": "l", "text": "Prices"}],
+    )
+    assert hagstofa.browse(top.loc[1, "id"])["id"].tolist() == ["Efnahagur/visitolur"]
+
+
+@responses.activate
 def test_v1_search(statfin):
     """This function checks that v1 search asks the database root, without a trailing slash."""
     add_json(
