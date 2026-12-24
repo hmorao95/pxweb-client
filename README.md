@@ -288,7 +288,7 @@ Finland.
 
 If you use this package, please cite it (see CITATION.cff):
 
-> Morão, H. (2026). *pxweb-api-client* (version 0.2.0). https://github.com/hmorao95/pxweb-client
+> Morão, H. (2026). *pxweb-api-client* (version 0.2.1). https://github.com/hmorao95/pxweb-client
 
 Please also credit the statistics office whose data you use.
 
