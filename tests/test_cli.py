@@ -120,6 +120,26 @@ def test_bad_selection_exits_1(capsys):
 
 
 @responses.activate
+def test_folder_instead_of_table_exits_1(capsys):
+    """This function checks that a folder given as a table is one line on stderr."""
+    add_json("GET", f"{STATFIN}/en/StatFin/khi", "statfin_level_khi")
+    with pytest.raises(SystemExit) as info:
+        main(["--preset", "statfin", "variables", "khi"])
+    assert info.value.code == 1
+    err = capsys.readouterr().err
+    assert err == "Error: The metadata of khi has no variables; is it a table?\n"
+
+
+@responses.activate
+def test_repeated_variable_exits_1(capsys):
+    """This function checks that a variable repeated in --select is reported before any request."""
+    with pytest.raises(SystemExit):
+        main(["data", "TAB6596", "--select", "Tid=2026M10;Tid=2026M11"])
+    assert "Tid=2026M10,2026M11" in capsys.readouterr().err
+    assert len(responses.calls) == 0
+
+
+@responses.activate
 def test_logging_flags(tmp_path):
     """This function checks that --log-level and --log-file attach the CLI's handlers."""
     add_json("GET", f"{SCB}/config", "scb_config")

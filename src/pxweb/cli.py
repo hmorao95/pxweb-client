@@ -246,9 +246,9 @@ class PxWebCLI:
         Args:
             table: A v2 table id or a v1 table path.
             select: ``variable=values`` pairs separated by ``;``, such as
-                ``"Tid=top(12);ContentsCode=00000808"``. Values are codes
-                separated by commas, ``*``, a wildcard (``2024*``) or
-                ``top(n)`` / ``bottom(n)``.
+                ``"Tid=top(12);ContentsCode=00000808"``, each variable once.
+                Values are codes separated by commas, ``*``, a wildcard
+                (``2024*``) or ``top(n)`` / ``bottom(n)``.
             wide: One column per series.
             out: Write to this file (CSV, ``.xlsx``, ``.parquet`` or
                 ``.json``) instead of printing.

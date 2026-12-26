@@ -13,16 +13,18 @@ from __future__ import annotations  # For postponed evaluation of annotations
 import fnmatch  # For wildcard value selections
 import math  # For the cell count product
 import re  # For the top(n) and bottom(n) selections
+from collections.abc import Mapping  # For telling a table's answer from a folder's
 from dataclasses import dataclass, field  # For the frozen metadata records
 from typing import TYPE_CHECKING, Any  # For type-only imports and JSON values
 
 if TYPE_CHECKING:
     # For selection type hints
-    from collections.abc import Callable, Iterable, Mapping, Sequence
+    from collections.abc import Callable, Iterable, Sequence
 
-#: What a selection maps a variable to: a list of codes, one code, a
-#: comma-separated string, ``"*"`` (all), a wildcard such as ``"2024*"``, or
-#: ``"top(n)"`` / ``"bottom(n)"`` (the last or first ``n`` codes).
+#: What a selection maps a variable to: a list of codes (or labels), one code
+#: or label, a comma-separated string, ``"*"`` (all), a wildcard such as
+#: ``"2024*"``, or ``"top(n)"`` / ``"bottom(n)"`` (the last or first ``n``
+#: codes).
 SelectionValue = str | int | list[str] | tuple[str, ...] | list[str | int]
 
 _TOP = re.compile(r"^(top|bottom)\((\d+)\)$", re.IGNORECASE)
@@ -166,7 +168,8 @@ def meta_from_v1(table: str, payload: Mapping[str, Any]) -> TableMeta:
     Raises:
         ValueError: If the answer has no variables.
     """
-    variables = payload.get("variables") or []
+    # A folder answers with the list of what it holds, not with an object.
+    variables = payload.get("variables") if isinstance(payload, Mapping) else None
     if not variables:
         msg = f"The metadata of {table} has no variables; is it a table?"
         raise ValueError(msg)
@@ -232,12 +235,56 @@ def meta_from_v2(table: str, payload: Mapping[str, Any]) -> TableMeta:
     return TableMeta(table, str(payload.get("label", table)), tuple(out), payload)
 
 
-def _items(value: SelectionValue) -> list[str]:
+def _split(
+    text: str, var: Variable, find: Callable[[str], list[int]], table: str
+) -> list[str]:
+    """
+    This function cuts a selection string at its commas, unless it is one value with commas.
+
+    Codes come before labels, as everywhere: ``"1,5"`` is the codes 1 and 5
+    even where another code has the label "1,5".
+
+    Args:
+        text: A code, a label, or several separated by commas.
+        var: The variable.
+        find: The lookup of its codes and labels.
+        table: The table, for messages.
+
+    Returns:
+        The items.
+
+    Raises:
+        ValueError: If the text is one value and, cut at its commas, a list
+            of other values too.
+    """
+    parts = [part for part in text.split(",") if part.strip()]
+    whole = find(text) if "," in text else []
+    codes = {code.strip().casefold() for code in var.values}
+    if not whole or all(part.strip().casefold() in codes for part in parts):
+        return parts
+    listed = [find(part) for part in parts]
+    if not all(listed):
+        return [text]
+    one = ", ".join(var.values[i] for i in whole)
+    several = ", ".join(var.values[i] for hits in listed for i in hits)
+    msg = (
+        f"{text.strip()!r} is one value of variable {var.code} of table {table} "
+        f"({one}) and also a list of values ({several}). Select by code."
+    )
+    raise ValueError(msg)
+
+
+def _items(
+    value: SelectionValue, var: Variable, find: Callable[[str], list[int]], table: str
+) -> list[str]:
     """
     This function turns a selection value into a list of items.
 
     Args:
-        value: A list, a code, or a comma-separated string.
+        value: A list, a code or label, or a comma-separated string.
+        var: The variable.
+        find: The lookup of its codes and labels.
+        table: The table, for messages.
 
     Returns:
         The items, stripped, empty ones dropped.
@@ -247,7 +294,7 @@ def _items(value: SelectionValue) -> list[str]:
     else:
         text = str(value)
         # A top()/bottom() expression is one item, whatever it contains.
-        raw = [text] if _TOP.match(text.strip()) else text.split(",")
+        raw = [text] if _TOP.match(text.strip()) else _split(text, var, find, table)
     return [item.strip() for item in raw if item.strip()]
 
 
@@ -268,11 +315,11 @@ def expand(var: Variable, value: SelectionValue, table: str) -> list[str]:
 
     Raises:
         ValueError: If an item matches no value, or is the label of several
-            codes.
+            codes, or a string with a comma is both one value and a list.
     """
     find = _finder(var.values, var.value_labels)
     picked: set[int] = set()
-    for item in _items(value):
+    for item in _items(value, var, find, table):
         if match := _TOP.match(item):
             n = int(match.group(2))
             # PxWeb's top(n) means the latest n periods: the last n codes.
@@ -321,11 +368,20 @@ def resolve(
 
     Raises:
         ValueError: If a variable or value is unknown, or a variable selects
-            nothing.
+            nothing or is given twice.
     """
     given: dict[str, list[str]] = {}
+    names: dict[str, str] = {}
     for name, value in (selection or {}).items():
         var = meta.variable(name)
+        if var.code in given:
+            msg = (
+                f"Variable {var.code} of table {meta.table} is selected twice, as "
+                f"{names[var.code]!r} and {name!r}; give all its values under one "
+                "name."
+            )
+            raise ValueError(msg)
+        names[var.code] = name
         codes = expand(var, value, meta.table)
         if not codes:
             msg = f"The selection of {var.code} in table {meta.table} is empty."
@@ -414,7 +470,7 @@ def parse_selection(text: str) -> dict[str, str]:
         Variable to its value text.
 
     Raises:
-        ValueError: If a pair has no ``=``.
+        ValueError: If a pair has no ``=``, or a variable is named twice.
     """
     out: dict[str, str] = {}
     for pair in str(text).split(_PAIR_SEP):
@@ -424,5 +480,12 @@ def parse_selection(text: str) -> dict[str, str]:
         if not sep or not name.strip():
             msg = f"A selection pair must read variable=values, got {pair.strip()!r}."
             raise ValueError(msg)
-        out[name.strip()] = value.strip()
+        name, value = name.strip(), value.strip()
+        if name in out:
+            msg = (
+                f"The selection names {name} twice; write "
+                f"{name}={out[name]},{value} to ask for both."
+            )
+            raise ValueError(msg)
+        out[name] = value
     return out
