@@ -57,7 +57,7 @@ _log = package_logger("pxweb")
 _CLI_HANDLER_FLAG = "_pxweb_cli_handler"
 
 # Boolean flags, pinned to True so a bare flag works in any position.
-_BOOL_FLAGS = ("wide",)
+_BOOL_FLAGS = ("wide", "include_discontinued")
 
 # Arguments kept as typed: Fire would read the table "0101" as a number and
 # "a,b" as a tuple.
@@ -179,32 +179,48 @@ class PxWebCLI:
         with self._client() as client:
             return _csv(client.databases())
 
-    def browse(self, path: str = "") -> str:
+    def browse(self, path: str = "", include_discontinued: bool = False) -> str:
         """
         This method lists a folder: sub-folders and tables (v2: tables under a folder id).
 
         Args:
             path: The folder (``""`` for the top).
+            include_discontinued: Also list the tables that are no longer
+                updated (v2 only).
 
         Returns:
-            CSV: ``id``, ``type``, ``label``, ``updated``, ``path``.
+            CSV: ``id``, ``type``, ``label``, ``updated``, ``path`` (and
+            ``discontinued`` with ``--include-discontinued``).
         """
         with self._client() as client:
-            return _csv(client.browse(_text(path)))
+            return _csv(
+                client.browse(_text(path), include_discontinued=include_discontinued)
+            )
 
-    def search(self, query: str, limit: int = 100) -> str:
+    def search(
+        self, query: str, limit: int = 100, include_discontinued: bool = False
+    ) -> str:
         """
         This method searches the tables.
 
         Args:
             query: Words to look for.
             limit: Most tables shown.
+            include_discontinued: Also list the tables that are no longer
+                updated (v2 only).
 
         Returns:
-            CSV: ``id``, ``type``, ``label``, ``updated``, ``path``.
+            CSV: ``id``, ``type``, ``label``, ``updated``, ``path`` (and
+            ``discontinued`` with ``--include-discontinued``).
         """
         with self._client() as client:
-            return _csv(client.search(_text(query), limit=int(limit)))
+            return _csv(
+                client.search(
+                    _text(query),
+                    limit=int(limit),
+                    include_discontinued=include_discontinued,
+                )
+            )
 
     def variables(self, table: str) -> str:
         """

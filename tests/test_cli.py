@@ -9,6 +9,7 @@ import logging  # For checking the configured level
 import pandas as pd  # For reading back the written file
 import pytest  # For expected exits and fixtures
 import responses  # For mocking the services
+from responses import matchers  # For matching query parameters
 
 import pxweb.cli as cli_module  # For patching the UTF-8 switch
 from pxweb.cli import _text, cli, main  # For the command line under test
@@ -59,6 +60,24 @@ def test_search(capsys):
     out = capsys.readouterr().out
     assert "ehi/12gd.px" in out
     assert "13rb" not in out
+
+
+@responses.activate
+def test_include_discontinued(capsys):
+    """This function checks that the bare flag of browse and search asks for closed tables."""
+    answer = {
+        "tables": [{"id": "TAB1", "label": "Old index", "discontinued": True}],
+        "page": {"totalPages": 1},
+    }
+    asked = matchers.query_param_matcher(
+        {"includeDiscontinued": "true"}, strict_match=False
+    )
+    for _ in range(2):
+        add_json("GET", f"{SCB}/tables", answer, match=[asked])
+    main(["search", "--include-discontinued", "index"])
+    assert "TAB1,table,Old index,,,True" in capsys.readouterr().out
+    main(["browse", "--include-discontinued"])
+    assert "TAB1,table,Old index,,,True" in capsys.readouterr().out
 
 
 @responses.activate
