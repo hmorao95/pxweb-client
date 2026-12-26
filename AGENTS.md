@@ -175,10 +175,11 @@ from `ssb-api-client`'s AGENTS.md (live there on 2026-11-18).
   `note`, `extension.px` and HTML in `note` and `contact`; Hagstofa's answer
   has no `source` and `role` only for time (live). Time codes seen:
   `YYYY`, `YYYYMmm` (live); SSB also `YYYYKq`, `YYYYUww`, `YYYYHh`,
-  `YYYYTt` and year spans (docs, via ssb-api-client). SCB also has weeks
-  `YYYYVww`, days `YYYYDMMDD` and split years `YYYY/YY` (live, 2026-12-25;
-  days only as the first and last period in the table list). SCB pads some
-  units with non-breaking spaces (TAB6930, live, 2026-12-25).
+  `YYYYTt` and year spans (docs, via ssb-api-client).
+  SCB also has weeks `YYYYVww`, days `YYYYDMMDD` and split years `YYYY/YY`
+  (live, 2026-12-25; days only as the first and last period in the table
+  list). SCB pads some units with non-breaking spaces (TAB6930, live,
+  2026-12-25).
 - **Errors.** StatFin answers a bad v1 query (unknown variable) with `400`,
   `Content-Type: text/html` and the body `Bad Request` (live). v2 errors are
   Problem JSON `{type, title, status, detail?}`: SCB answers an unknown table

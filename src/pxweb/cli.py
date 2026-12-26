@@ -189,8 +189,8 @@ class PxWebCLI:
 
         Args:
             path: The folder (``""`` for the top).
-            include_discontinued: Also list the tables that are no longer
-                updated (v2 only).
+            include_discontinued: Also list the discontinued tables, which are
+                left out otherwise (v2 only).
 
         Returns:
             CSV: ``id``, ``type``, ``label``, ``updated``, ``path`` (and
@@ -210,8 +210,8 @@ class PxWebCLI:
         Args:
             query: Words to look for.
             limit: Most tables shown.
-            include_discontinued: Also list the tables that are no longer
-                updated (v2 only).
+            include_discontinued: Also list the discontinued tables, which are
+                left out otherwise (v2 only).
 
         Returns:
             CSV: ``id``, ``type``, ``label``, ``updated``, ``path`` (and

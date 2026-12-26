@@ -269,7 +269,8 @@ def _split(
     several = ", ".join(var.values[i] for hits in listed for i in hits)
     msg = (
         f"{text.strip()!r} is one value of variable {var.code} of table {table} "
-        f"({one}) and also a list of values ({several}). Select by code."
+        f"({one}) and also a list of values ({several}). Give the codes in brackets "
+        "of the one you mean."
     )
     raise ValueError(msg)
 

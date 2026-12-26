@@ -12,8 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `browse()` and `search()` take `include_discontinued=True` (command line
   `--include-discontinued`). A PxWebApi 2.0 service lists only its current
   tables by default, so both left out the discontinued ones without saying so
-  (577 of 3,420 at Statistics Sweden on 25 December 2026, among them the
-  monthly consumer price index 1980=100, TAB2081). With the option they are
+  (577 of 3,420 at Statistics Sweden on 25 December 2026, among them TAB2081,
+  a monthly consumer price index with 1980=100). With the option they are
   listed too, and the column `discontinued` marks them. Without it the result
   is as before, and the documentation says what is missing. A saved list of a
   version 2 service's tables lacks them; write it again with the option if it
@@ -23,10 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Statistics Sweden's weeks (`2026V50`), days (`2026D1213`) and split years
   (`2024/25`) have a `date`: the Monday of the ISO week, the day itself, and 1
-  January of the split year's first year. The whole `date` column was empty
-  for these tables since 0.1.0, 18 of them on 25 December 2026. `value` and
-  `period` were right. A code that is not certain, such as `2011-12`, still
-  has no date.
+  January of the split year's first year, although a split year is not that
+  calendar year. The whole `date` column was empty for these tables since
+  0.1.0, 18 of them on 25 December 2026. `value` and `period` were right. A
+  code that is not certain, such as `2011-12`, still has no date.
 
   **Files to fetch again:** a file, tidy or wide, has this fault if `date` is
   empty and `period` holds such codes. Write it again with `save()` or
@@ -35,14 +35,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   without a date:
 
   ```python
+  import pandas as pd
   from pxweb import period_date
 
+  stored = pd.read_csv("weekly.csv")
   stored["date"] = pd.to_datetime(stored["period"].map(period_date))
   ```
 - The `unit` column has no spaces around the unit. Statistics Sweden pads some
   units with non-breaking spaces (seen in TAB6930), so `unit == "SEK million"`
-  matched no row. Files stored with the padded text have the right figures;
-  strip the column (`stored["unit"].str.strip()`) or fetch them again before
+  matched no row. A stored tidy file has this fault if a text in `unit` ends in
+  spaces. Its figures are right; strip the column
+  (`stored["unit"] = stored["unit"].str.strip()`) or fetch the file again before
   comparing or adding rows.
 - A variable given twice in one selection raises a `ValueError` that names it.
   Only the last values were used: `--select "Tid=2026M10;Tid=2026M11"` fetched
@@ -54,7 +57,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   refused with "has no value 'Annual change'". A string of codes separated by
   commas is read as before. Where a string is one label and also a list of
   other labels, such as "Food, drink" beside "Food" and "drink", a
-  `ValueError` gives the codes; the list was taken without a word.
+  `ValueError` gives the codes for each reading; the list was taken without a
+  word.
 - Command output redirected to a file has no blank lines. On Windows every
   line ended in CR CR LF, so that Python's `csv` module saw a blank row after
   each row and polars read the last column as text; on every system an empty

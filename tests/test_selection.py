@@ -215,7 +215,7 @@ def test_expand_reads_a_list_of_codes_before_a_label(comma_labels):
 
 def test_expand_refuses_a_label_that_is_also_a_list_of_labels(comma_labels):
     """This function checks that text with two readings raises, naming the codes of both."""
-    with pytest.raises(ValueError, match=r"'Food, drink' .*\(6\).*\(4, 5\)"):
+    with pytest.raises(ValueError, match=r"'Food, drink' .*\(6\).*\(4, 5\)\. Give the"):
         expand(comma_labels, "Food, drink", "t")
     assert expand(comma_labels, ["Food, drink"], "t") == ["6"]
     assert expand(comma_labels, ["Food", "drink"], "t") == ["4", "5"]
