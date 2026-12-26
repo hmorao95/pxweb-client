@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-26
+
 ### Added
 
 - `browse()` and `search()` take `include_discontinued=True` (command line
@@ -190,7 +192,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Network-free test suite on trimmed real answers, Sphinx docs, CI, docs and
   release-triggered publish workflows.
 
-[Unreleased]: https://github.com/hmorao95/pxweb-client/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/hmorao95/pxweb-client/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/hmorao95/pxweb-client/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/hmorao95/pxweb-client/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/hmorao95/pxweb-client/compare/979d43d7fda0...v0.2.0
 [0.1.0]: https://github.com/hmorao95/pxweb-client/tree/979d43d7fda0
