@@ -39,6 +39,22 @@ with PxWebClient("iceland") as hagstofa:
 PxWebClient(base_url="https://pxdata.stat.fi/PxWeb/api/v1", database="StatFin_Passiivi")
 ```
 
+## Discontinued tables
+
+A PxWebApi 2.0 service lists only its current tables unless it is asked for
+more, so `browse()` and `search()` leave out the tables it no longer updates
+(577 of 3,420 at Statistics Sweden on 25 December 2026, among them older price
+indices). `include_discontinued=True` lists them too and adds the column
+`discontinued` (true or false):
+
+```python
+scb.search("consumer price index", include_discontinued=True)
+scb.browse("PR0101", include_discontinued=True)
+```
+
+`data()` fetches a discontinued table like any other once its id is known.
+Version 1 services have no such option, and the client refuses it for them.
+
 ## Selections
 
 `selection` maps a variable (its code, its label, or `"time"` for the time
@@ -57,6 +73,16 @@ against the metadata (one request) before any data request, so a typo is a
 `ValueError` that names the variable and the value. So is a label that several
 codes share: the message lists the codes to choose from.
 
+A string is cut at its commas. A label that contains a comma, such as
+`"Annual change, %"`, works as a string of its own; for several values with
+such a label among them, use the codes or a list
+(`["Annual change, %", "Index"]`). Where a string is one label and also a list
+of other labels, a `ValueError` gives the codes of both.
+
+Give each variable once. A variable that comes twice, under two names or
+repeated in `--select`, is a `ValueError`; put its values in one list, or
+separate them with commas.
+
 ## Big queries
 
 Each service caps the cells (values) one request may return. The client
@@ -72,17 +98,36 @@ others if one period is still too big. The pieces are joined into one frame.
 
 | Column | Content |
 |---|---|
-| `date` | `datetime64[ns]`: the first day of the period (`2024M03` is 1 March 2024; `2024Q2` and SSB's `2024K2` 1 April; `2024H2` 1 July; `2024W05` the Monday of ISO week 5; `2015-2016` 1 January 2015). `NaT` for a code that is not a period, or a table without a time variable |
+| `date` | `datetime64[ns]`: the first day of the period (see the time codes below). `NaT` for a code that is not one of them, or a table without a time variable |
 | `period` | the time code as the service writes it |
 | `<variable>`, `<variable>_label` | each other variable's code and label (a variable named `date`, `period`, `value`, `unit` or `status` gets a `_dim` suffix) |
 | `value` | `float64`; `NaN` where the service has no value |
-| `unit` | the contents variable's unit (`index`, `1977=100`, ...), or `<NA>` |
+| `unit` | the contents variable's unit (`index`, `1977=100`, ...), without the spaces some services put around it, or `<NA>` |
 | `status` | the service's symbol for a missing or special value (`..`, `.`), or `<NA>` |
 
 Rows are sorted by the dimensions, then `date`. `wide=True` gives `date`,
 `period` and one column per series, named by its labels joined with ` | `
 (by its codes if two series share labels). `as_polars=True` returns a
 `polars.DataFrame` (install `pxweb-api-client[polars]`).
+
+The `date` of each kind of time code:
+
+| Time code | Period | `date` |
+|---|---|---|
+| `2024` | year | 1 January 2024 |
+| `2015-2016`, `2015/2016` | span of years | 1 January of the first year |
+| `2024/25` | split year, such as an academic year (Statistics Sweden) | 1 January of the first year, a label only: the period is not the calendar year 2024, it runs into 2025, and the service does not say in which month it starts |
+| `2024H2` | half year | 1 July 2024 |
+| `2024T2` | third of a year | 1 May 2024 |
+| `2024Q2`, `2024K2` | quarter | 1 April 2024 |
+| `2024M03` | month | 1 March 2024 |
+| `2024W05`, `2024U05` (Statistics Norway), `2024V05` (Statistics Sweden) | ISO week | its Monday, 29 January 2024; week 1 can start in December (`2025V01` is 30 December 2024) |
+| `2024M03D15`, `2024D0315` (Statistics Sweden) | day | 15 March 2024 |
+
+Any other code keeps its row, with `NaT` as `date`: a period that does not
+exist (`2021V53`), two digits after a slash that are not the next year
+(`2024/30`), and `2011-12`, which could be a split year or December 2011. With
+a slash, `2011/12` is the split year.
 
 `parse_jsonstat2`, `to_tidy`, `to_wide` and `period_date` are public too, for
 JSON-stat 2.0 you fetched yourself.
@@ -120,6 +165,7 @@ connections are retried up to four times with a growing pause; a numeric
 ```bash
 pxweb presets
 pxweb search "consumer price index"                  # Statistics Sweden by default
+pxweb search "consumer price index" --include-discontinued
 pxweb variables TAB6596
 pxweb values TAB6596 Tid
 pxweb data TAB6596 --select "ContentsCode=00000808;Tid=top(12)"

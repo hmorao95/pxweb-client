@@ -519,28 +519,38 @@ class PxWebClient(BaseClient):
             }
         )
 
-    def browse(self, path: str = "") -> pd.DataFrame:
+    def browse(
+        self, path: str = "", *, include_discontinued: bool = False
+    ) -> pd.DataFrame:
         """
         This method lists a folder of the database.
 
         In v1, ``path`` is a level path such as ``"khi"`` (``""`` for the
         database's top level, or for the list of databases when the client
         has none); pass a row's ``id`` back to go deeper. In v2,
-        which has no folder endpoint, the whole table list is read and the
-        tables under the folder id ``path`` (such as ``"PR0101"``; ``""`` for
-        all) are returned.
+        which has no folder endpoint, the list of current tables is read and
+        those under the folder id ``path`` (such as ``"PR0101"``; ``""`` for
+        all) are returned. A v2 service leaves out discontinued tables, which
+        it no longer updates but still serves, unless asked for them.
 
         Args:
             path: The folder.
+            include_discontinued: Also list a v2 service's discontinued
+                tables, and add the column ``discontinued``. A v1 client,
+                whose service has no such list, raises
+                :class:`~pxweb.exceptions.PxWebError`.
 
         Returns:
             Columns ``id`` (a folder path or a table reference for
             :meth:`metadata` and :meth:`data`), ``type`` (``folder`` or
             ``table``), ``label``, ``updated`` and ``path`` (the folders
-            above).
+            above); with ``include_discontinued``, also ``discontinued``
+            (true or false).
         """
+        if include_discontinued:
+            self._need("v2", "include_discontinued")
         if self.api == "v2":
-            frame = self._v2_tables(None, None)
+            frame = self._v2_tables(None, None, include_discontinued)
             if path:
                 folder = str(path).strip("/").casefold()
                 hits: list[bool] = [folder in ids for ids in frame["folders"].tolist()]
@@ -563,13 +573,24 @@ class PxWebClient(BaseClient):
             )
         return _listing(rows)
 
-    def search(self, query: str, *, limit: int = DEFAULT_SEARCH_LIMIT) -> pd.DataFrame:
+    def search(
+        self,
+        query: str,
+        *,
+        limit: int = DEFAULT_SEARCH_LIMIT,
+        include_discontinued: bool = False,
+    ) -> pd.DataFrame:
         """
         This method searches the tables by words in their titles (and, in v2, more).
 
+        A v2 service leaves out discontinued tables unless asked for them.
+
         Args:
             query: The words. v1 services match single words best.
-            limit: Most tables returned.
+            limit: Most tables returned, discontinued ones included.
+            include_discontinued: Also search a v2 service's discontinued
+                tables, and add the column ``discontinued`` (see
+                :meth:`browse`).
 
         Returns:
             The same columns as :meth:`browse`; ``id`` goes to
@@ -582,8 +603,12 @@ class PxWebClient(BaseClient):
         if limit < 1:
             msg = f"limit must be positive, got {limit}."
             raise ValueError(msg)
+        if include_discontinued:
+            self._need("v2", "include_discontinued")
         if self.api == "v2":
-            return self._v2_tables(query, limit).drop(columns="folders")
+            return self._v2_tables(query, limit, include_discontinued).drop(
+                columns="folders"
+            )
         if not self.database:
             msg = "search() on a v1 service needs a database; pass database=..."
             raise ValueError(msg)
@@ -605,13 +630,17 @@ class PxWebClient(BaseClient):
         ]
         return _listing(rows)
 
-    def _v2_tables(self, query: str | None, limit: int | None) -> pd.DataFrame:
+    def _v2_tables(
+        self, query: str | None, limit: int | None, discontinued: bool
+    ) -> pd.DataFrame:
         """
         This method pages through v2 ``/tables``.
 
         Args:
             query: Search words, or ``None`` for every table.
             limit: Most tables, or ``None`` for all.
+            discontinued: Ask for discontinued tables too, and add the column
+                that marks them.
 
         Returns:
             The :meth:`browse` columns plus ``folders`` (the set of folder ids
@@ -628,6 +657,8 @@ class PxWebClient(BaseClient):
             ]
             if query:
                 params.append(("query", str(query)))
+            if discontinued:
+                params.append(("includeDiscontinued", "true"))
             payload = self._json("GET", self._v2_url("tables"), params=params)
             for item in payload.get("tables") or []:
                 paths = item.get("paths") or [[]]
@@ -638,6 +669,8 @@ class PxWebClient(BaseClient):
                         "label": str(item.get("label", "")),
                         "updated": item.get("updated"),
                         "path": "/".join(str(f.get("id")) for f in paths[0]),
+                        # Sent only when true.
+                        "discontinued": item.get("discontinued") is True,
                         "folders": {
                             str(f.get("id")).casefold()
                             for trail in paths
@@ -649,8 +682,12 @@ class PxWebClient(BaseClient):
             if page >= pages or (limit is not None and len(rows) >= limit):
                 break
             page += 1
-        frame = _listing(rows[:limit] if limit else rows)
-        frame["folders"] = [r["folders"] for r in (rows[:limit] if limit else rows)]
+        kept = rows[:limit] if limit else rows
+        frame = _listing(kept)
+        if discontinued:
+            marks = [r["discontinued"] for r in kept]
+            frame["discontinued"] = pd.Series(marks, dtype="bool")
+        frame["folders"] = [r["folders"] for r in kept]
         return frame
 
     # -- metadata ----------------------------------------------------------

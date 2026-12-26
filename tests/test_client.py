@@ -2,7 +2,9 @@
 
 from __future__ import annotations  # For postponed evaluation of annotations
 
+import json  # For the body of a made-up catalogue answer
 import logging  # For capturing log lines
+from urllib.parse import parse_qs, urlsplit  # For reading what a request asks for
 
 import pandas as pd  # For expected timestamps and written files
 import pytest  # For approximate values and expected errors
@@ -196,6 +198,62 @@ def test_v2_browse_filters_by_folder(scb):
     under = scb.browse("pr0101c")
     assert under["id"].tolist() == ["TAB6594"]
     assert list(under.columns) == ["id", "type", "label", "updated", "path"]
+
+
+def _catalogue(request):
+    """
+    This function answers ``/tables`` like PxWebApi 2: discontinued tables only on request.
+
+    Args:
+        request: The request.
+
+    Returns:
+        The status, headers and body: two current and three discontinued
+        made-up tables, two on a page.
+    """
+    asked = {k: v[0] for k, v in parse_qs(urlsplit(request.url).query).items()}
+    closed = asked.get("includeDiscontinued") == "true"
+    tables = [
+        {
+            "id": f"TAB{n}",
+            "label": f"Table {n}",
+            "paths": [[{"id": "PR0101" if n % 2 else "AM0101"}]],
+            # Sent only when true.
+            **({"discontinued": True} if n > 2 else {}),
+        }
+        for n in range(1, 6 if closed else 3)
+    ]
+    number = int(asked["pageNumber"])
+    page = {"pageNumber": number, "totalPages": -(-len(tables) // 2)}
+    body = {"tables": tables[2 * number - 2 : 2 * number], "page": page}
+    return 200, {"Content-Type": "application/json"}, json.dumps(body)
+
+
+@responses.activate
+def test_v2_discontinued_tables_are_listed_on_request(scb, sleeps):
+    """This function checks that include_discontinued adds the closed tables and marks them."""
+    responses.add_callback("GET", f"{SCB}/tables", _catalogue)
+    assert scb.browse("PR0101")["id"].tolist() == ["TAB1"]
+    assert "discontinued" not in scb.search("table").columns
+    assert len(responses.calls) == 2
+    under = scb.browse("PR0101", include_discontinued=True)
+    assert under["id"].tolist() == ["TAB1", "TAB3", "TAB5"]
+    assert under["discontinued"].tolist() == [False, True, True]
+    assert under["discontinued"].dtype == bool
+    # Three pages, one request each, all of them through the throttle.
+    assert len(responses.calls) == 5
+    assert sum(sleeps) == pytest.approx(4)
+    found = scb.search("table", limit=3, include_discontinued=True)
+    assert found["id"].tolist() == ["TAB1", "TAB2", "TAB3"]
+    assert found["discontinued"].tolist() == [False, False, True]
+
+
+def test_v1_has_no_list_of_discontinued_tables(statfin):
+    """This function checks that a v1 client refuses include_discontinued instead of ignoring it."""
+    with pytest.raises(PxWebError, match="include_discontinued needs PxWeb API v2"):
+        statfin.browse("khi", include_discontinued=True)
+    with pytest.raises(PxWebError, match="include_discontinued needs PxWeb API v2"):
+        statfin.search("consumer", include_discontinued=True)
 
 
 def test_search_rejects_bad_limit(scb):

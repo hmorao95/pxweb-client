@@ -28,9 +28,14 @@ from tests.conftest import load  # For loading fixture answers
         ("2024T3", "2024-09-01"),
         ("2024W01", "2024-01-01"),
         ("2024U10", "2024-03-04"),
+        ("2026V50", "2026-12-07"),
+        ("2025V01", "2024-12-30"),
         ("2024M03D15", "2024-03-15"),
+        ("2024D0315", "2024-03-15"),
         ("2015-2016", "2015-01-01"),
         ("2015/2016", "2015-01-01"),
+        ("2024/25", "2024-01-01"),
+        ("1999/00", "1999-01-01"),
     ],
 )
 def test_period_date(code, expected):
@@ -39,10 +44,25 @@ def test_period_date(code, expected):
 
 
 @pytest.mark.parametrize(
-    "code", ["2024M13", "2024M02D30", "2024W54", "2021W53", "total", ""]
+    "code",
+    [
+        "2024M13",
+        "2024M02D30",
+        "2024W54",
+        "2021W53",
+        "2021V53",
+        "2023D0229",
+        "2024D045",
+        "2024/12",
+        "2024/30",
+        "2011-12",
+        "2008K5",
+        "total",
+        "",
+    ],
 )
 def test_period_date_unknown(code):
-    """This function checks that codes that are not periods give None."""
+    """This function checks that codes that are not one certain period give None."""
     assert period_date(code) is None
 
 
@@ -192,6 +212,72 @@ def test_unknown_periods_keep_their_code():
     wide = to_wide(tidy)
     assert wide["period"].tolist() == ["2024", "2024 prel"]
     assert wide["value"].tolist() == [1.0, 2.0]
+
+
+def _by_period(codes, unit="index"):
+    """
+    This function builds a made-up answer with one value per time code.
+
+    Args:
+        codes: The time codes.
+        unit: The unit of the one contents code.
+
+    Returns:
+        The JSON-stat 2.0 dataset.
+    """
+    return {
+        "class": "dataset",
+        "id": ["ContentsCode", "Tid"],
+        "size": [1, len(codes)],
+        "role": {"time": ["Tid"], "metric": ["ContentsCode"]},
+        "dimension": {
+            "ContentsCode": {
+                "category": {"index": {"c": 0}, "unit": {"c": {"base": unit}}}
+            },
+            "Tid": {"category": {"index": {c: i for i, c in enumerate(codes)}}},
+        },
+        "value": list(range(len(codes))),
+    }
+
+
+@pytest.mark.parametrize(
+    ("codes", "dates"),
+    [
+        (["2024V52", "2025V01"], ["2024-12-23", "2024-12-30"]),
+        (["2024D1231", "2025D0101"], ["2024-12-31", "2025-01-01"]),
+        (["1998/99", "1999/00"], ["1998-01-01", "1999-01-01"]),
+    ],
+)
+def test_swedish_weeks_days_and_split_years_are_dated(codes, dates):
+    """This function checks that Statistics Sweden's week, day and split-year codes have dates."""
+    tidy = to_tidy(parse_jsonstat2(_by_period(codes)))
+    assert tidy["period"].tolist() == codes
+    assert tidy["date"].tolist() == [pd.Timestamp(d) for d in dates]
+    assert to_wide(tidy)["date"].tolist() == [pd.Timestamp(d) for d in dates]
+
+
+def test_empty_dates_of_a_stored_file_can_be_filled(tmp_path):
+    """This function checks that period_date dates a file stored without dates like a new fetch."""
+    fresh = to_tidy(parse_jsonstat2(_by_period(["2024V52", "2025V01"])))
+    path = tmp_path / "weekly.csv"
+    fresh.assign(date="").to_csv(path, index=False)
+    stored = pd.read_csv(path)
+    assert stored["date"].isna().all()
+    stored["date"] = pd.to_datetime(stored["period"].map(period_date))
+    assert stored["date"].dt.strftime("%Y-%m-%d").tolist() == [
+        "2024-12-23",
+        "2024-12-30",
+    ]
+    both = pd.concat([stored, fresh]).drop_duplicates(["date", "period"])
+    assert len(both) == len(fresh)
+
+
+def test_padding_of_a_unit_is_dropped():
+    """This function checks that a unit padded with ordinary or non-breaking spaces is stripped."""
+    padded = parse_jsonstat2(_by_period(["2024"], "SEK million \xa0\xa0"))
+    assert padded["unit"].tolist() == ["SEK million"]
+    blank = parse_jsonstat2(_by_period(["2024"], "\xa0"))
+    assert blank["unit"].isna().all()
 
 
 def test_wide_uses_codes_when_labels_repeat():

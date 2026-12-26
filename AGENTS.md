@@ -140,9 +140,10 @@ from `ssb-api-client`'s AGENTS.md (live there on 2026-11-18).
   former form. Multi-word queries are untested.
 - **v1 metadata.** `GET` on the table: `{title, variables: [{code, text,
   values, valueTexts, time?, elimination?}]}`; `time` and `elimination`
-  appear only when true (live). Variable codes are table-specific
-  (`timeperiod_m`, `contentscode` at StatFin; `Month`, `Index`, `Item` at
-  Hagstofa).
+  appear only when true (live). A folder answers with its list, with or
+  without the final slash (PxWeb's source code). Variable codes are
+  table-specific (`timeperiod_m`, `contentscode` at StatFin; `Month`, `Index`,
+  `Item` at Hagstofa).
 - **v1 data.** `POST` the table URL with `{"query": [{"code", "selection":
   {"filter": "item" | "all" | "top", "values": [...]}}], "response":
   {"format": "json-stat2"}}` (live). A variable left out is eliminated if
@@ -157,6 +158,9 @@ from `ssb-api-client`'s AGENTS.md (live there on 2026-11-18).
   totalPages, links}}` (live). The `next` link's query has unencoded spaces,
   so the client builds pages itself. v2 has no folder endpoint (SSB: 404 on
   `/navigation`); `browse` reads the whole list and filters on `paths`.
+  Discontinued tables are left out unless `includeDiscontinued=true` is sent:
+  SCB then lists 3,420 tables instead of 2,843, and marks the other 577 with
+  `"discontinued": true`; a current table has no such key (live, 2026-12-25).
 - **v2 metadata** is JSON-stat 2.0 with `role.time`, `role.metric`,
   `category.unit` (`base`, `decimals`) and `extension.elimination` per
   dimension (live). SCB's time variable is `Tid`, contents `ContentsCode`.
@@ -172,6 +176,10 @@ from `ssb-api-client`'s AGENTS.md (live there on 2026-11-18).
   has no `source` and `role` only for time (live). Time codes seen:
   `YYYY`, `YYYYMmm` (live); SSB also `YYYYKq`, `YYYYUww`, `YYYYHh`,
   `YYYYTt` and year spans (docs, via ssb-api-client).
+  SCB also has weeks `YYYYVww`, days `YYYYDMMDD` and split years `YYYY/YY`
+  (live, 2026-12-25; days only as the first and last period in the table
+  list). SCB pads some units with non-breaking spaces (TAB6930, live,
+  2026-12-25).
 - **Errors.** StatFin answers a bad v1 query (unknown variable) with `400`,
   `Content-Type: text/html` and the body `Bad Request` (live). v2 errors are
   Problem JSON `{type, title, status, detail?}`: SCB answers an unknown table

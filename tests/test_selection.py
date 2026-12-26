@@ -46,6 +46,12 @@ def test_v1_metadata_without_variables():
         meta_from_v1("khi", {"title": "x"})
 
 
+def test_v1_metadata_of_a_folder():
+    """This function checks that a folder, which answers a list, is refused as not a table."""
+    with pytest.raises(ValueError, match="khi has no variables; is it a table"):
+        meta_from_v1("khi", load("statfin_level_khi"))
+
+
 def test_v1_value_texts_of_wrong_length_fall_back_to_codes():
     """This function checks that mismatched valueTexts are replaced by the codes."""
     meta = meta_from_v1(
@@ -165,6 +171,56 @@ def test_expand_ignores_the_spaces_around_a_label(shared_labels):
     assert expand(region, " 1 year", "t") == ["99"]
 
 
+@pytest.fixture
+def comma_labels():
+    """This function returns a made-up variable whose labels hold commas."""
+    meta = meta_from_v1(
+        "t",
+        {
+            "variables": [
+                {
+                    "code": "Item",
+                    "values": ["1", "2", "3", "4", "5", "6"],
+                    "valueTexts": [
+                        "Index",
+                        "Annual change, %",
+                        "1,2",
+                        "Food",
+                        "drink",
+                        "Food, drink",
+                    ],
+                }
+            ]
+        },
+    )
+    return meta.variable("Item")
+
+
+def test_expand_takes_a_label_with_a_comma(comma_labels):
+    """This function checks that a label with a comma works as a string and in a list."""
+    assert expand(comma_labels, "Annual change, %", "t") == ["2"]
+    assert expand(comma_labels, " annual change, % ", "t") == ["2"]
+    assert expand(comma_labels, ["Annual change, %", "Index"], "t") == ["1", "2"]
+    with pytest.raises(ValueError, match="no value 'Annual change'"):
+        expand(comma_labels, "Annual change, %,Index", "t")
+
+
+def test_expand_reads_a_list_of_codes_before_a_label(comma_labels):
+    """This function checks that codes and labels separated by commas still make a list."""
+    assert expand(comma_labels, "1,2", "t") == ["1", "2"]
+    assert expand(comma_labels, "4, 5,", "t") == ["4", "5"]
+    assert expand(comma_labels, "Index,drink", "t") == ["1", "5"]
+    assert expand(comma_labels, "2,Food", "t") == ["2", "4"]
+
+
+def test_expand_refuses_a_label_that_is_also_a_list_of_labels(comma_labels):
+    """This function checks that text with two readings raises, naming the codes of both."""
+    with pytest.raises(ValueError, match=r"'Food, drink' .*\(6\).*\(4, 5\)\. Give the"):
+        expand(comma_labels, "Food, drink", "t")
+    assert expand(comma_labels, ["Food, drink"], "t") == ["6"]
+    assert expand(comma_labels, ["Food", "drink"], "t") == ["4", "5"]
+
+
 def test_expand_tells_codes_apart_by_case(shared_labels):
     """This function checks that a code written exactly wins over one in the other case."""
     region = shared_labels.variable("Region")
@@ -186,6 +242,13 @@ def test_resolve(statfin_meta):
     assert len(resolved["contentscode"]) == 11
     with pytest.raises(ValueError, match="is empty"):
         resolve(statfin_meta, {"time": "top(0)"})
+
+
+@pytest.mark.parametrize("other", ["time", "month", "tid", "Tid "])
+def test_resolve_refuses_a_variable_given_twice(scb_meta, other):
+    """This function checks that one variable under two names raises instead of keeping the last."""
+    with pytest.raises(ValueError, match=f"Tid of table TAB6596 .*'Tid' and '{other}'"):
+        resolve(scb_meta, {"Tid": "2026M10", other: "2026M11"})
 
 
 def test_resolve_eliminates_and_never_sends_nothing():
@@ -261,3 +324,9 @@ def test_parse_selection():
     }
     with pytest.raises(ValueError, match="variable=values"):
         parse_selection("Tid")
+
+
+def test_parse_selection_refuses_a_variable_given_twice():
+    """This function checks that a repeated variable raises and shows the form with a comma."""
+    with pytest.raises(ValueError, match=r"Tid twice; write Tid=2026M10,2026M11 to"):
+        parse_selection("Tid=2026M10;ContentsCode=a; Tid = 2026M11")

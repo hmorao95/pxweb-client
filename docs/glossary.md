@@ -30,6 +30,12 @@ cell cap
 
 period code
   A time code such as `2024M03` (month), `2024Q1` or `2024K1` (quarter),
-  `2024H1` (half year), `2024T1` (third of a year), `2024W05` or `2024U05`
-  (week). See {py:func}`~pxweb.period_date`.
+  `2024H1` (half year), `2024T1` (third of a year), `2024W05`, `2024U05` or
+  `2024V05` (week), `2024M03D15` or `2024D0315` (day), `2024/25` (split year).
+  See {py:func}`~pxweb.period_date`.
+
+discontinued table
+  A table that the office no longer updates but still serves. PxWebApi 2.0
+  leaves it out of its table list unless asked. See
+  {py:meth}`~pxweb.PxWebClient.search`.
 ```

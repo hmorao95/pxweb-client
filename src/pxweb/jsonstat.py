@@ -31,16 +31,44 @@ if TYPE_CHECKING:
 #: these ids gets a ``_dim`` suffix.
 RESERVED = ("date", "period", "value", "unit", "status")
 
-# PxWeb time codes: 2024, 2024M03, 2024Q1 (or K1, SSB), 2024H1, 2024T2
-# (termin, a third of a year), 2024W05 (or U05, SSB weeks), 2024M03D15, and
-# year spans such as 2015-2016 or 2015/2016 (the first year is used). Each
-# pattern has a builder of the period's first day, which raises ValueError
-# for an impossible date (2024M13, 2021W53).
+
+def _split_year(match: re.Match[str]) -> date:
+    """
+    This function returns the first day of a split year such as ``2024/25``.
+
+    Args:
+        match: The first year in full, then two digits.
+
+    Returns:
+        1 January of the first year.
+
+    Raises:
+        ValueError: If the two digits are not those of the next year.
+    """
+    first = int(match[1])
+    if int(match[2]) != (first + 1) % 100:
+        msg = f"{match[0]} does not name two years in a row."
+        raise ValueError(msg)
+    return date(first, 1, 1)
+
+
+# PxWeb time codes: 2024, 2024M03, 2024Q1 (or K1, SSB and SCB), 2024H1, 2024T2
+# (termin, a third of a year), 2024W05 (or U05, SSB weeks, or V05, SCB weeks),
+# 2024M03D15 (or 2024D0315, SCB days), and year spans such as 2015-2016,
+# 2015/2016 or 2015/16 (the first year is used). Each pattern has a builder of
+# the period's first day, which raises ValueError for an impossible date
+# (2024M13, 2021W53). Two digits after a slash must be the next year's, and
+# after a hyphen they are not read: 2011-12 could be December 2011.
 _PERIODS: tuple[tuple[re.Pattern[str], Callable[[re.Match[str]], date]], ...] = (
     (re.compile(r"^(\d{4})$"), lambda m: date(int(m[1]), 1, 1)),
     (re.compile(r"^(\d{4})\s*[-/]\s*\d{4}$"), lambda m: date(int(m[1]), 1, 1)),
+    (re.compile(r"^(\d{4})/(\d{2})$"), _split_year),
     (
         re.compile(r"^(\d{4})M(\d{2})D(\d{2})$", re.IGNORECASE),
+        lambda m: date(int(m[1]), int(m[2]), int(m[3])),
+    ),
+    (
+        re.compile(r"^(\d{4})D(\d{2})(\d{2})$", re.IGNORECASE),
         lambda m: date(int(m[1]), int(m[2]), int(m[3])),
     ),
     (
@@ -60,7 +88,7 @@ _PERIODS: tuple[tuple[re.Pattern[str], Callable[[re.Match[str]], date]], ...] = 
         lambda m: date(int(m[1]), (int(m[2]) - 1) * 4 + 1, 1),
     ),
     (
-        re.compile(r"^(\d{4})[WU](\d{1,2})$", re.IGNORECASE),
+        re.compile(r"^(\d{4})[WUV](\d{1,2})$", re.IGNORECASE),
         lambda m: date.fromisocalendar(int(m[1]), int(m[2]), 1),
     ),
 )
@@ -73,11 +101,14 @@ def period_date(code: str) -> pd.Timestamp | None:
     Args:
         code: A time code such as ``2024``, ``2024M03``, ``2024Q1``,
             ``2024K1``, ``2024H2``, ``2024T1``, ``2024W05``, ``2024U05``,
-            ``2024M03D15`` or ``2015-2016``.
+            ``2024V05``, ``2024M03D15``, ``2024D0315``, ``2015-2016`` or
+            ``2015/16``.
 
     Returns:
-        The period's first day, or ``None`` when the code is not a period
-        this client knows (it is kept as text in ``period``).
+        The period's first day: the Monday of an ISO week, the day itself,
+        1 January of the first year of a year span or split year. ``None``
+        when the code is not a period this client knows, or could be read in
+        two ways, such as ``2011-12`` (it is kept as text in ``period``).
     """
     text = str(code).strip()
     for pattern, build in _PERIODS:
@@ -245,6 +276,9 @@ def _units(
     """
     This function returns each cell's unit, from the metric dimension's ``category.unit``.
 
+    Spaces around it are dropped: Statistics Sweden pads some units with
+    non-breaking spaces.
+
     Args:
         payload: The dataset.
         ids: The dimension ids, in order.
@@ -262,7 +296,7 @@ def _units(
     for row in rows:
         unit = units.get(row[position]) or {}
         base = unit.get("base") if isinstance(unit, dict) else None
-        out.append(str(base) if base not in {None, ""} else None)
+        out.append((str(base).strip() or None) if base is not None else None)
     return pd.Series(out, dtype="string")
 
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations  # For postponed evaluation of annotations
 
+import csv  # For reading redirected output back
 import io  # For a cp1252 text stream
 import json  # For reading the printed configuration
 import logging  # For checking the configured level
@@ -9,6 +10,7 @@ import logging  # For checking the configured level
 import pandas as pd  # For reading back the written file
 import pytest  # For expected exits and fixtures
 import responses  # For mocking the services
+from responses import matchers  # For matching query parameters
 
 import pxweb.cli as cli_module  # For patching the UTF-8 switch
 from pxweb.cli import _text, cli, main  # For the command line under test
@@ -62,6 +64,24 @@ def test_search(capsys):
 
 
 @responses.activate
+def test_include_discontinued(capsys):
+    """This function checks that the bare flag of browse and search asks for closed tables."""
+    answer = {
+        "tables": [{"id": "TAB1", "label": "Old index", "discontinued": True}],
+        "page": {"totalPages": 1},
+    }
+    asked = matchers.query_param_matcher(
+        {"includeDiscontinued": "true"}, strict_match=False
+    )
+    for _ in range(2):
+        add_json("GET", f"{SCB}/tables", answer, match=[asked])
+    main(["search", "--include-discontinued", "index"])
+    assert "TAB1,table,Old index,,,True" in capsys.readouterr().out
+    main(["browse", "--include-discontinued"])
+    assert "TAB1,table,Old index,,,True" in capsys.readouterr().out
+
+
+@responses.activate
 def test_variables_and_values(capsys):
     """This function checks that variables and values describe a table."""
     add_json("GET", SCB_META, "scb_metadata_TAB6596")
@@ -97,6 +117,28 @@ def test_data_to_stdout_and_file(capsys, tmp_path):
     assert pd.read_parquet(target).shape == (6, 7)
 
 
+@pytest.mark.parametrize("wide", [False, True])
+@responses.activate
+def test_redirected_csv_ends_each_line_once(monkeypatch, wide):
+    """This function checks that output redirected to a file on Windows has no blank lines."""
+    add_json("GET", SCB_META, "scb_metadata_TAB6596")
+    add_json("POST", SCB_DATA, "scb_data_TAB6596")
+    raw = io.BytesIO()
+    # As Windows opens a redirected stream: each line feed becomes CR LF.
+    stream = io.TextIOWrapper(raw, encoding="utf-8", newline="\r\n")
+    monkeypatch.setattr("sys.stdout", stream)
+    shape = ["--wide"] if wide else []
+    main(["data", "TAB6596", "--select", "Tid=top(3)", *shape])
+    stream.flush()
+    text = raw.getvalue().decode("utf-8")
+    assert "\r\r\n" not in text
+    rows = list(csv.reader(io.StringIO(text, newline="")))
+    assert len(rows) == (4 if wide else 7)
+    assert all(rows)
+    assert text.endswith("\r\n")
+    assert not text.endswith("\r\n\r\n")
+
+
 @responses.activate
 def test_errors_exit_1(capsys):
     """This function checks that a service error is one line on stderr and exit status 1."""
@@ -117,6 +159,26 @@ def test_bad_selection_exits_1(capsys):
     with pytest.raises(SystemExit):
         main(["data", "TAB6596", "--select", "Tid"])
     assert "variable=values" in capsys.readouterr().err
+
+
+@responses.activate
+def test_folder_instead_of_table_exits_1(capsys):
+    """This function checks that a folder given as a table is one line on stderr."""
+    add_json("GET", f"{STATFIN}/en/StatFin/khi", "statfin_level_khi")
+    with pytest.raises(SystemExit) as info:
+        main(["--preset", "statfin", "variables", "khi"])
+    assert info.value.code == 1
+    err = capsys.readouterr().err
+    assert err == "Error: The metadata of khi has no variables; is it a table?\n"
+
+
+@responses.activate
+def test_repeated_variable_exits_1(capsys):
+    """This function checks that a variable repeated in --select is reported before any request."""
+    with pytest.raises(SystemExit):
+        main(["data", "TAB6596", "--select", "Tid=2026M10;Tid=2026M11"])
+    assert "Tid=2026M10,2026M11" in capsys.readouterr().err
+    assert len(responses.calls) == 0
 
 
 @responses.activate
