@@ -2,6 +2,7 @@
 
 from __future__ import annotations  # For postponed evaluation of annotations
 
+import csv  # For reading redirected output back
 import io  # For a cp1252 text stream
 import json  # For reading the printed configuration
 import logging  # For checking the configured level
@@ -114,6 +115,28 @@ def test_data_to_stdout_and_file(capsys, tmp_path):
     main(["data", "TAB6596", "--select", "Tid=top(3)", "--out", str(target)])
     assert f"Wrote 6 rows to {target}" in capsys.readouterr().out
     assert pd.read_parquet(target).shape == (6, 7)
+
+
+@pytest.mark.parametrize("wide", [False, True])
+@responses.activate
+def test_redirected_csv_ends_each_line_once(monkeypatch, wide):
+    """This function checks that output redirected to a file on Windows has no blank lines."""
+    add_json("GET", SCB_META, "scb_metadata_TAB6596")
+    add_json("POST", SCB_DATA, "scb_data_TAB6596")
+    raw = io.BytesIO()
+    # As Windows opens a redirected stream: each line feed becomes CR LF.
+    stream = io.TextIOWrapper(raw, encoding="utf-8", newline="\r\n")
+    monkeypatch.setattr("sys.stdout", stream)
+    shape = ["--wide"] if wide else []
+    main(["data", "TAB6596", "--select", "Tid=top(3)", *shape])
+    stream.flush()
+    text = raw.getvalue().decode("utf-8")
+    assert "\r\r\n" not in text
+    rows = list(csv.reader(io.StringIO(text, newline="")))
+    assert len(rows) == (4 if wide else 7)
+    assert all(rows)
+    assert text.endswith("\r\n")
+    assert not text.endswith("\r\n\r\n")
 
 
 @responses.activate

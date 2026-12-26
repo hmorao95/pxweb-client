@@ -87,9 +87,13 @@ def _csv(frame: pd.DataFrame) -> str:
         frame: The frame.
 
     Returns:
-        CSV with ISO dates.
+        CSV with ISO dates, without a line end after the last row, which
+        Fire's print adds. Lines end in a line feed only: Windows makes it
+        CR LF when the output is redirected, and would make CR CR LF of the
+        CR LF that pandas writes there.
     """
-    return frame.to_csv(index=False, date_format="%Y-%m-%d")
+    text = frame.to_csv(index=False, date_format="%Y-%m-%d", lineterminator="\n")
+    return text.removesuffix("\n")
 
 
 class PxWebCLI:
